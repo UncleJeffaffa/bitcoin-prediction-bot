@@ -18,8 +18,6 @@ from urllib.error import HTTPError, URLError
 #
 # Each fold uses ONLY earlier data to select thresholds.
 # No future data is used to train an earlier prediction.
-#
-# Keeps the same five report filenames used by the workflow.
 # ============================================================
 
 API = "https://api.exchange.coinbase.com"
@@ -593,6 +591,103 @@ def make_cost_report(records, threshold):
     return output
 
 
+def evaluate_exact_filtered_rule(records):
+    """
+    Test the exact filtered paper strategy:
+    mean_reversion_score <= 0 AND RSI >= 60.
+
+    The filtered strategy predicts DOWN.
+    The reverse strategy predicts UP.
+    All comparison strategies use identical eligible intervals.
+    """
+
+    eligible = [
+        record for record in records
+        if record["direction"] != 0
+        and record["mean_reversion"] <= 0.0
+        and record["rsi_value"] >= 60.0
+    ]
+
+    modes = {
+        "filtered_down": lambda record: -1,
+        "filtered_up_reverse": lambda record: 1,
+        "current_on_filtered_intervals": lambda record: (
+            1 if record["current"] > 0 else -1
+        ),
+        "contrarian_on_filtered_intervals": lambda record: (
+            1 if record["contrarian"] > 0 else -1
+        )
+    }
+
+    comparisons = []
+
+    for name, predictor in modes.items():
+        wins = sum(
+            1 for record in eligible
+            if predictor(record) == record["direction"]
+        )
+
+        total = len(eligible)
+        low, high = wilson_interval(wins, total)
+
+        comparisons.append({
+            "strategy": name,
+            "predictions": total,
+            "wins": wins,
+            "losses": total - wins,
+            "accuracy_percent": round(
+                100.0 * wins / total if total else 0.0, 2
+            ),
+            "confidence_interval_low": low,
+            "confidence_interval_high": high
+        })
+
+    cost_results = []
+
+    directional_returns = [
+        record["btc_return_percent"] * -1
+        for record in eligible
+    ]
+
+    gross = (
+        statistics.mean(directional_returns)
+        if directional_returns else 0.0
+    )
+
+    for cost_bps in COSTS_BPS:
+        cost_percent = cost_bps / 100.0
+
+        positive = sum(
+            1 for value in directional_returns
+            if value - cost_percent > 0
+        )
+
+        cost_results.append({
+            "strategy": "filtered_down",
+            "predictions": len(eligible),
+            "assumed_round_trip_cost_bps": cost_bps,
+            "average_gross_directional_return_percent": round(
+                gross, 5
+            ),
+            "average_net_directional_return_percent": round(
+                gross - cost_percent, 5
+            ),
+            "positive_net_trade_percent": round(
+                100.0 * positive / len(eligible)
+                if eligible else 0.0,
+                2
+            )
+        })
+
+    return {
+        "exact_rule": "mean_reversion_score <= 0 AND RSI >= 60",
+        "paper_filter_prediction": "DOWN",
+        "eligible_intervals": len(eligible),
+        "matched_strategy_comparisons": comparisons,
+        "filtered_down_hypothetical_cost_results": cost_results
+    }
+
+
 def write_csv(filename, rows, fields):
     with open(filename, "w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(
@@ -830,6 +925,11 @@ def main():
             )
         })
 
+    # Test the exact fixed paper filter on the same out-of-sample records.
+    exact_filtered_results = evaluate_exact_filtered_rule(
+        all_test_records
+    )
+
     detail_fields = [
         "fold", "signal_time", "entry_time", "target_time",
         "entry_price", "outcome_price", "direction",
@@ -927,6 +1027,7 @@ def main():
         "fold_strategy_results": strategy_fold_rows,
         "mean_reversion_regime_results": regime_rows,
         "mean_reversion_hypothetical_cost_results": cost_report,
+        "exact_filtered_rule": exact_filtered_results,
         "highest_accuracy_candidate": best,
         "important_limitations": [
             "Thresholds are selected using only data before each test fold.",
@@ -936,7 +1037,10 @@ def main():
             "Hypothetical BTC directional costs are not Polymarket fees.",
             "Directional BTC return is not the same as Polymarket contract profit.",
             "Accuracy does not guarantee profitability.",
-            "A live paper-trading period is still needed before risking money."
+            "A live paper-trading period is still needed before risking money.",
+            "The exact filtered rule is fixed in advance and evaluated only on out-of-sample folds.",
+            "Matched comparison strategies are evaluated on the same intervals selected by RSI >= 60 and mean_reversion_score <= 0.",
+            "The exact filtered-rule confidence intervals do not account for serial dependence."
         ]
     }
 
@@ -950,6 +1054,24 @@ def main():
         print(
             f"{result['strategy']:<19}"
             f"{result['predictions']:>8} signals  "
+            f"{result['accuracy_percent']:>6.2f}%  "
+            f"({result['wins']} wins / {result['losses']} losses)"
+        )
+
+    print("\nEXACT FILTERED MEAN-REVERSION RESULTS")
+    print("-" * 88)
+    print(
+        "Rule: mean_reversion_score <= 0 AND RSI >= 60"
+    )
+    print(
+        f"Eligible intervals: "
+        f"{exact_filtered_results['eligible_intervals']}"
+    )
+
+    for result in exact_filtered_results["matched_strategy_comparisons"]:
+        print(
+            f"{result['strategy']:<38}"
+            f"{result['predictions']:>7} signals  "
             f"{result['accuracy_percent']:>6.2f}%  "
             f"({result['wins']} wins / {result['losses']} losses)"
         )
