@@ -175,27 +175,35 @@ try{return JSON.parse(x||"[]")}catch{return[]}
 const start=x=>Date.parse(x.startDate||"")||0;
 const end=x=>Date.parse(x.endDate||"")||0;
 
-
 async function get(url){
 const controller=new AbortController();
-const timer=setTimeout(()=>controller.abort(),10000);
 const endpoint=url.split("?")[0];
+let timer;
 
 try{
-let r=await fetch(url,{
+const request=fetch(url,{
 cache:"no-store",
 signal:controller.signal
+}).then(async r=>{
+if(!r.ok)throw Error("HTTP "+r.status+" from "+endpoint);
+return await r.json();
 });
 
-if(!r.ok){
-throw Error("HTTP "+r.status+" from "+endpoint);
-}
+const deadline=new Promise((resolve,reject)=>{
+timer=setTimeout(()=>{
+controller.abort();
+reject(Error("Request timed out after 8 seconds: "+endpoint));
+},8000);
+});
 
-return await r.json();
+return await Promise.race([request,deadline]);
 
 }catch(e){
+if(e.message&&e.message.includes("timed out")){
+throw e;
+}
 if(e.name==="AbortError"){
-throw Error("Timed out after 10 seconds: "+endpoint);
+throw Error("Request aborted: "+endpoint);
 }
 throw Error("Network/API error from "+endpoint+": "+e.message);
 
@@ -203,7 +211,6 @@ throw Error("Network/API error from "+endpoint+": "+e.message);
 clearTimeout(timer);
 }
 }
-
 
 function status(s){
 $("status").textContent=s+" · "+new Date().toLocaleTimeString();
@@ -457,7 +464,7 @@ String(s%60).padStart(2,"0");
 $("mstate").textContent=n?"Time remaining in active market":"Market ended; refreshing.";
 }
 
-/* FIX: The dashboard was missing this refresh function. */
+/* Refreshes both live data feeds and reports individual failures. */
 async function refresh(){
 if(busy)return;
 busy=true;
