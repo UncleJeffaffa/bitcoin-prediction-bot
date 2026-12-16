@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>Polymarket BTC 15m Live Desk</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#142139;--line:#2b3c58;--muted:#9aabc5;--text:#eef4ff;--green:#42d392;--red:#ff747d;--amber:#f4c66a;--blue:#7eb7ff}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,Arial}
+main{max-width:1000px;margin:auto}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:23px;margin:0}
+.sub,.hint,.status{color:var(--muted);font-size:12px;line-height:1.5}
+.pill,.tag{border:1px solid var(--line);border-radius:99px;padding:5px 9px;font-size:11px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-top:15px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0}
+.wide{grid-column:span 2}
+.label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.big{font-size:27px;font-weight:800;margin:7px 0}
+.medium{font-size:19px;font-weight:700;margin:7px 0}
+.signal{font-size:34px;font-weight:900;margin:6px 0}
+.green{color:var(--green)}.red{color:var(--red)}.amber{color:var(--amber)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.mini{background:#0d1829;border:1px solid var(--line);border-radius:10px;padding:10px}
+.mini strong{display:block;font-size:18px;margin-top:4px;overflow-wrap:anywhere}
+canvas{width:100%;height:220px;display:block}
+button{background:#25436a;color:white;border:1px solid #42648e;border-radius:9px;padding:10px 13px;font-weight:700}
+a{color:#9dc8ff}
+.bar{height:7px;background:#263650;border-radius:8px;overflow:hidden;margin-top:9px}
+.bar i{display:block;height:100%;background:var(--blue);width:0}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:8px 4px;border-bottom:1px solid var(--line);font-size:12px}
+th{color:var(--muted)}
+@media(max-width:700px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:span 2}h1{font-size:20px}}
+@media(max-width:390px){.grid{grid-template-columns:1fr}.wide{grid-column:span 1}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>
+<h1>₿ Polymarket BTC 15m Live Desk</h1>
+<div class="sub">Read-only market monitor · no wallet · no automatic bets</div>
+</div>
+<span class="pill" id="conn">CONNECTING</span>
+</header>
+
+<div class="grid">
+<section class="card">
+<div class="label">BTC / USD · Coinbase</div>
+<div class="big" id="btc">—</div>
+<div class="hint" id="btctime">Waiting for candles</div>
+</section>
+
+<section class="card">
+<div class="label">Active BTC 15m market</div>
+<div class="medium" id="market">Searching…</div>
+<div class="hint" id="window">—</div>
+<p><a id="marketlink" href="https://polymarket.com" target="_blank" rel="noopener">Open market</a></p>
+</section>
+
+<section class="card">
+<div class="label">Time remaining</div>
+<div class="big" id="timer">—</div>
+<div class="hint" id="mstate">—</div>
+</section>
+
+<section class="card">
+<div class="label">Price to beat</div>
+<div class="big" id="beat">Not verified</div>
+<div class="hint" id="beatnote">Will not be guessed from Coinbase spot.</div>
+</section>
+
+<section class="card wide">
+<div class="row">
+<div>
+<div class="label">BTC one-minute candles</div>
+<div class="hint">Last 60 Coinbase candles</div>
+</div>
+<span class="tag" id="trend">ANALYZING</span>
+</div>
+<canvas id="chart" width="900" height="250"></canvas>
+</section>
+
+<section class="card">
+<div class="label">Polymarket order book</div>
+<div class="stats">
+<div class="mini">
+<div class="label">UP ask / bid</div>
+<strong class="green" id="upask">—</strong>
+<div class="hint" id="upbid">Bid —</div>
+</div>
+<div class="mini">
+<div class="label">DOWN ask / bid</div>
+<strong class="red" id="dnask">—</strong>
+<div class="hint" id="dnbid">Bid —</div>
+</div>
+</div>
+<div class="hint" id="spread" style="margin-top:9px">Best ask is the approximate taker entry; spreads and depth matter.</div>
+</section>
+
+<section class="card">
+<div class="label">Experimental signal</div>
+<div class="signal amber" id="signal">WAIT</div>
+<div class="medium" id="score">No reading yet</div>
+<div class="bar"><i id="bar"></i></div>
+<div class="hint" id="why" style="margin-top:8px">Waiting for candles.</div>
+<div class="hint amber">Directional score is not a calibrated win probability.</div>
+<button id="save" disabled style="width:100%;margin-top:10px">Save paper snapshot</button>
+</section>
+
+<section class="card">
+<div class="label">Technical readings</div>
+<div class="stats">
+<div class="mini">
+<div class="label">EMA 9 / 21</div>
+<strong id="emas">—</strong>
+</div>
+<div class="mini">
+<div class="label">RSI 14</div>
+<strong id="rsi">—</strong>
+</div>
+<div class="mini">
+<div class="label">15m momentum</div>
+<strong id="mom">—</strong>
+</div>
+<div class="mini">
+<div class="label">Last candle</div>
+<strong id="candle">—</strong>
+</div>
+</div>
+</section>
+
+<section class="card">
+<div class="label">Local paper snapshots</div>
+<div class="big" id="saved">0</div>
+<div class="hint">Saved only in this browser. Export before switching devices or clearing browser data.</div>
+<button id="export" style="margin-top:10px">Export CSV</button>
+</section>
+
+<section class="card wide">
+<div class="row">
+<div class="label">Feed status</div>
+<button id="refresh">Refresh now</button>
+</div>
+<div class="hint" id="notes" style="margin-top:10px">Starting feeds…</div>
+<div class="status" id="status">Initializing.</div>
+</section>
+</div>
+
+<p class="hint" style="margin-top:14px">
+Settlement warning: Polymarket crypto 15-minute markets can resolve using a Chainlink 60-second TWAP, not a Coinbase spot tick. This dashboard currently uses Coinbase candles for technical context and Polymarket CLOB quotes for contract prices. It does not claim those Coinbase prices are the settlement reference. Check each market's published rules. No edge or profitability is established.
+</p>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const G="https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=500";
+const C="https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60";
+const B="https://clob.polymarket.com/book?token_id=";
+
+let m=null,cs=[],analysis=null,busy=false;
+
+const fmt=n=>Number.isFinite(+n)?"$"+(+n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
+const cents=n=>Number.isFinite(+n)?(100*+n).toFixed(1)+"¢":"—";
+
+const arr=x=>{
+if(Array.isArray(x))return x;
+try{return JSON.parse(x||"[]")}catch{return[]}
+};
+
+const start=x=>Date.parse(x.startDate||"")||0;
+const end=x=>Date.parse(x.endDate||"")||0;
+
+async function get(url){
+let r=await fetch(url,{cache:"no-store"});
+if(!r.ok)throw Error("HTTP "+r.status+" from "+url.split("?")[0]);
+return r.json();
+}
+
+function status(s){
+$("status").textContent=s+" · "+new Date().toLocaleTimeString();
+}
+
+function beatFrom(x){
+let t=[x.description,x.question,x.rules].filter(Boolean).join(" ");
+for(let p of [
+/(?:price to beat|starting price|opening price)[^$\d]{0,35}\$?([\d,]+(?:\.\d+)?)/i,
+/(?:above|below)\s*\$([\d,]+(?:\.\d+)?)/i
+]){
+let z=t.match(p);
+if(z)return +z[1].replace(/,/g,"");
+}
+return null;
+}
+
+function ids(x){
+let o=arr(x.outcomes);
+let v=arr(x.clobTokenIds||x.clob_token_ids||x.tokens);
+let u,d;
+
+for(let i=0;i<o.length;i++){
+let q=String(o[i]).toLowerCase();
+let id=typeof v[i]==="string"?v[i]:(v[i]?.token_id||v[i]?.tokenId);
+if(q==="up"||q==="yes")u=id;
+if(q==="down"||q==="no")d=id;
+}
+
+if(!u&&v.length>1){
+u=v[0]?.token_id||v[0];
+d=v[1]?.token_id||v[1];
+}
+
+return{u,d};
+}
+
+async function discover(){
+let rows=await get(G);
+let now=Date.now();
+
+let found=rows.filter(x=>{
+let s=(x.slug||"").toLowerCase();
+let q=(x.question||"").toLowerCase();
+
+let is=s.includes("btc-updown-15m")||
+((q.includes("bitcoin")||q.includes("btc"))&&
+(q.includes("15-minute")||q.includes("15 minute")||q.includes("15m"))&&
+(q.includes("up")||q.includes("down")));
+
+return is&&x.active!==false&&x.closed!==true&&start(x)<=now+30000&&end(x)>now-30000;
+});
+
+found.sort((a,b)=>end(a)-end(b));
+m=found[0]||null;
+
+if(!m){
+$("market").textContent="No active BTC 15m market found";
+$("mstate").textContent="Will retry market discovery.";
+return;
+}
+
+let s=start(m),e=end(m);
+
+$("market").textContent=m.question||m.slug;
+$("window").textContent=(s?new Date(s).toLocaleString():"Start unknown")+" → "+(e?new Date(e).toLocaleString():"End unknown");
+
+$("marketlink").href=m.slug?"https://polymarket.com/event/"+m.slug:"https://polymarket.com";
+
+let p=beatFrom(m);
+$("beat").textContent=p?fmt(p):"Not verified";
+$("beatnote").textContent=p?"Parsed from market text; verify published rules.":"No reliable price-to-beat field found in market metadata.";
+
+m.tokens=ids(m);
+await books();
+}
+
+function top(b,side){
+let a=b?.[side]||[];
+a=a.map(x=>({p:+x.price,s:+x.size})).filter(x=>Number.isFinite(x.p));
+a.sort((x,y)=>side==="asks"?x.p-y.p:y.p-x.p);
+return a[0]||null;
+}
+
+async function books(){
+if(!m?.tokens)return;
+
+let [u,d]=await Promise.all([m.tokens.u,m.tokens.d].map(async id=>
+id?get(B+encodeURIComponent(id)).catch(()=>null):null
+));
+
+let ua=top(u,"asks"),ub=top(u,"bids");
+let da=top(d,"asks"),db=top(d,"bids");
+
+$("upask").textContent=ua?cents(ua.p):"—";
+$("upbid").textContent="Bid "+(ub?cents(ub.p):"—");
+$("dnask").textContent=da?cents(da.p):"—";
+$("dnbid").textContent="Bid "+(db?cents(db.p):"—");
+
+$("spread").textContent=ua&&ub&&da&&db?
+"UP spread "+(100*(ua.p-ub.p)).toFixed(1)+"¢ · DOWN spread "+(100*(da.p-db.p)).toFixed(1)+"¢":
+"Order book unavailable for one or both outcomes.";
+
+m.q={ua,ub,da,db};
+}
+
+function ema(a,p){
+let k=2/(p+1),v=a[0];
+for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);
+return v;
+}
+
+function rsi(a,p=14){
+if(a.length<=p)return null;
+let g=0,l=0;
+
+for(let i=a.length-p;i<a.length;i++){
+let d=a[i]-a[i-1];
+if(d>0)g+=d;
+else l-=d;
+}
+
+return l===0?100:100-100/(1+g/l);
+}
+
+function draw(){
+let c=$("chart"),x=c.getContext("2d"),w=c.width,h=c.height;
+x.clearRect(0,0,w,h);
+if(!cs.length)return;
+
+let lo=Math.min(...cs.map(z=>z.low));
+let hi=Math.max(...cs.map(z=>z.high));
+let pad=(hi-lo)*.08||1;
+lo-=pad;hi+=pad;
+
+let y=v=>12+(hi-v)/(hi-lo)*(h-25);
+let step=(w-60)/cs.length;
+
+x.strokeStyle="#2b3c58";
+
+for(let j=0;j<5;j++){
+let yy=12+j*(h-25)/4;
+x.beginPath();
+x.moveTo(48,yy);
+x.lineTo(w,yy);
+x.stroke();
+
+x.fillStyle="#9aabc5";
+x.font="12px system-ui";
+x.fillText(fmt(hi-(hi-lo)*j/4),2,yy+4);
+}
+
+cs.forEach((z,i)=>{
+let xx=50+i*step+step/2;
+x.strokeStyle=z.close>=z.open?"#42d392":"#ff747d";
+x.fillStyle=x.strokeStyle;
+
+x.beginPath();
+x.moveTo(xx,y(z.high));
+x.lineTo(xx,y(z.low));
+x.stroke();
+
+let a=y(Math.max(z.open,z.close));
+let b=y(Math.min(z.open,z.close));
+
+x.fillRect(xx-Math.max(2,step*.28),a,Math.max(3,step*.56),Math.max(1,b-a));
+});
+}
+
+function technical(){
+if(cs.length<25)return;
+
+let a=cs.map(x=>x.close);
+let e9=ema(a.slice(-30),9);
+let e21=ema(a.slice(-40),21);
+let r=rsi(a);
+let mom=(a.at(-1)/a.at(-16)-1)*100;
+let green=a.at(-1)>a.at(-2);
+let s=0,why=[];
+
+if(e9>e21){
+s++;why.push("EMA9 above EMA21");
+}else{
+s--;why.push("EMA9 below EMA21");
+}
+
+if(mom>.025){
+s++;why.push("15m momentum positive");
+}else if(mom<-.025){
+s--;why.push("15m momentum negative");
+}
+
+if(r>55){
+s++;why.push("RSI bullish");
+}else if(r<45){
+s--;why.push("RSI bearish");
+}
+
+s+=green?.25:-.25;
+
+let dir=s>=1?"UP":s<=-1?"DOWN":"WAIT";
+
+analysis={dir,s,e9,e21,r,mom,green,why};
+
+$("signal").textContent=dir;
+$("signal").className="signal "+(dir==="UP"?"green":dir==="DOWN"?"red":"amber");
+$("score").textContent=(s>0?"+":"")+s.toFixed(2)+" directional score";
+$("bar").style.width=Math.min(100,Math.abs(s)/3.25*100)+"%";
+
+$("why").textContent=why.join(" · ")+(dir==="WAIT"?" · Mixed readings.":" · Directional lean only.");
+$("emas").textContent=fmt(e9)+" / "+fmt(e21);
+$("rsi").textContent=r.toFixed(1);
+$("mom").textContent=(mom>0?"+":"")+mom.toFixed(3)+"%";
+$("candle").textContent=green?"Green":"Red";
+$("trend").textContent=dir+" LEAN";
+$("save").disabled=false;
+}
+
+async function candles(){
+let v=await get(C);
+
+cs=v.map(z=>({
+t:z[0]*1000,
+low:+z[1],
+high:+z[2],
+open:+z[3],
+close:+z[4]
+})).sort((a,b)=>a.t-b.t).slice(-60);
+
+let z=cs.at(-1);
+
+if(z){
+$("btc").textContent=fmt(z.close);
+$("btctime").textContent="Last candle "+new Date(z.t).toLocaleTimeString()+" · Coinbase";
+}
+
+draw();
+technical();
+}
+
+function countdown(){
+if(!m)return;
+
+let n=Math.max(0,end(m)-Date.now());
+let s=Math.floor(n/1000);
+
+$("timer").textContent=
+String(Math.floor(s/60)).padStart(2,"0")+":"+
+String(s%60).padStart(2,"0");
+
+$("mstate").textContent=n?"Time remaining in active market":"Market ended; refreshing.";
+}
+
+function picks(){
+try{return JSON.parse(localStorage.getItem("pm15_picks")||"[]")}
+catch{return[]}
+}
+
+function save(){
+if(!m||!analysis)return;
+
+let a=picks();
+
+a.push({
+saved_at:new Date().toISOString(),
+market:m.question||m.slug,
+slug:m.slug,
+end:m.endDate,
+coinbase_btc:cs.at(-1)?.close,
+signal:analysis.dir,
+score:analysis.s,
+up_ask:m.q?.ua?.p,
+down_ask:m.q?.da?.p,
+price_to_beat:beatFrom(m)
+});
+
+localStorage.setItem("pm15_picks",JSON.stringify(a));
+$("saved").textContent=a.length;
+status("Paper snapshot saved in this browser");
+}
+
+function exportCSV(){
+let a=picks();
+
+if(!a.length){
+status("No paper snapshots yet");
+return;
+}
+
+let k=Object.keys(a[0]);
+
+let csv=[
+k.join(","),
+...a.map(o=>k.map(z=>'"'+String(o[z]??"").replace(/"/g,'""')+'"').join(","))
+].join("\n");
+
+let url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+let el=document.createElement("a");
+
+el.href=url;
+el.download="polymarket_btc15_paper_log.csv";
+el.click();
+
+URL.revokeObjectURL(url);
+}
+
+async function refresh(){
+if(busy)return;
+
+busy=true;
+$("conn").textContent="UPDATING";
+
+try{
+await candles();
+
+if(!m||end(m)<Date.now()+5000)
+await discover();
+else
+await books();
+
+$("conn").textContent="LIVE · 10s POLL";
+$("notes").textContent="Coinbase candle feed and Polymarket Gamma/CLOB reads are responding.";
+status("Data refreshed");
+
+}catch(e){
+$("conn").textContent="FEED ISSUE";
+$("notes").textContent=e.message+" — automatic retry remains active.";
+status("Refresh failed");
+
+}finally{
+busy=false;
+}
+}
+
+$("refresh").onclick=refresh;
+$("save").onclick=save;
+$("export").onclick=exportCSV;
+
+$("saved").textContent=picks().length;
+
+refresh();
+setInterval(refresh,10000);
+setInterval(countdown,1000);
+
+setInterval(()=>{
+if(m&&end(m)<=Date.now())
+discover().catch(e=>status(e.message));
+},2500);
+</script>
+</body>
+</html>
