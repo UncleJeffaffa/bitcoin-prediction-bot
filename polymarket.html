@@ -432,100 +432,96 @@ String(s%60).padStart(2,"0");
 $("mstate").textContent=n?"Time remaining in active market":"Market ended; refreshing.";
 }
 
+
 function picks(){
-try{return JSON.parse(localStorage.getItem("pm15_picks")||"[]")}
-catch{return[]}
+  try {
+    return JSON.parse(localStorage.getItem("pm15_picks") || "[]");
+  } catch(e) {
+    console.error("Storage read error:",e);
+    return [];
+  }
 }
 
 function save(){
-if(!m||!analysis)return;
+  if(!m||!analysis)return;
 
-let a=picks();
+  let a=picks();
 
-a.push({
-saved_at:new Date().toISOString(),
-market:m.question||m.slug,
-slug:m.slug,
-end:m.endDate,
-coinbase_btc:cs.at(-1)?.close,
-signal:analysis.dir,
-score:analysis.s,
-up_ask:m.q?.ua?.p,
-down_ask:m.q?.da?.p,
-price_to_beat:beatFrom(m)
-});
+  a.push({
+    saved_at:new Date().toISOString(),
+    market:m.question||m.slug,
+    slug:m.slug,
+    end:m.endDate,
+    coinbase_btc:cs.at(-1)?.close,
+    signal:analysis.dir,
+    score:analysis.s,
+    up_ask:m.q?.ua?.p,
+    down_ask:m.q?.da?.p,
+    price_to_beat:beatFrom(m)
+  });
 
-localStorage.setItem("pm15_picks",JSON.stringify(a));
-$("saved").textContent=a.length;
-status("Paper snapshot saved in this browser");
+  try {
+    localStorage.setItem("pm15_picks",JSON.stringify(a));
+    $("saved").textContent=a.length;
+    status("Paper snapshot saved");
+  } catch(e) {
+    status("Storage unavailable: "+e.message);
+  }
 }
 
 function exportCSV(){
-let a=picks();
+  let a=picks();
 
-if(!a.length){
-status("No paper snapshots yet");
-return;
+  if(!a.length){
+    status("No paper snapshots yet");
+    return;
+  }
+
+  let k=Object.keys(a[0]);
+  let csv=[
+    k.join(","),
+    ...a.map(o=>k.map(z=>'"'+String(o[z]??"").replace(/"/g,'""')+'"').join(","))
+  ].join("\n");
+
+  let url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  let el=document.createElement("a");
+  el.href=url;
+  el.download="polymarket_btc15_paper_log.csv";
+  el.click();
+  URL.revokeObjectURL(url);
 }
 
-let k=Object.keys(a[0]);
+window.onerror=function(message,source,line,column,error){
+  $("conn").textContent="JAVASCRIPT ERROR";
+  $("notes").textContent=String(message);
+  status("Script error at line "+line);
+};
 
-let csv=[
-k.join(","),
-...a.map(o=>k.map(z=>'"'+String(o[z]??"").replace(/"/g,'""')+'"').join(","))
-].join("\n");
-
-let url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
-let el=document.createElement("a");
-
-el.href=url;
-el.download="polymarket_btc15_paper_log.csv";
-el.click();
-
-URL.revokeObjectURL(url);
-}
-
-async function refresh(){
-if(busy)return;
-
-busy=true;
-$("conn").textContent="UPDATING";
-
-try{
-await candles();
-
-if(!m||end(m)<Date.now()+5000)
-await discover();
-else
-await books();
-
-$("conn").textContent="LIVE · 10s POLL";
-$("notes").textContent="Coinbase candle feed and Polymarket Gamma/CLOB reads are responding.";
-status("Data refreshed");
-
-}catch(e){
-$("conn").textContent="FEED ISSUE";
-$("notes").textContent=e.message+" — automatic retry remains active.";
-status("Refresh failed");
-
-}finally{
-busy=false;
-}
-}
+window.addEventListener("unhandledrejection",function(event){
+  $("conn").textContent="PROMISE ERROR";
+  $("notes").textContent=String(event.reason);
+  status("Async error");
+});
 
 $("refresh").onclick=refresh;
 $("save").onclick=save;
 $("export").onclick=exportCSV;
 
-$("saved").textContent=picks().length;
+$("conn").textContent="STARTING";
+$("notes").textContent="JavaScript started. Connecting to live feeds...";
+status("Startup successful");
 
 refresh();
+
 setInterval(refresh,10000);
 setInterval(countdown,1000);
 
 setInterval(()=>{
-if(m&&end(m)<=Date.now())
-discover().catch(e=>status(e.message));
+  if(m&&end(m)<=Date.now()){
+    discover().catch(e=>{
+      $("notes").textContent="Market discovery: "+e.message;
+    });
+  }
 },2500);
 </script>
 </body>
