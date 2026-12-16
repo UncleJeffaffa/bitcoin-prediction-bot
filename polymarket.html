@@ -175,11 +175,35 @@ try{return JSON.parse(x||"[]")}catch{return[]}
 const start=x=>Date.parse(x.startDate||"")||0;
 const end=x=>Date.parse(x.endDate||"")||0;
 
+
 async function get(url){
-let r=await fetch(url,{cache:"no-store"});
-if(!r.ok)throw Error("HTTP "+r.status+" from "+url.split("?")[0]);
-return r.json();
+const controller=new AbortController();
+const timer=setTimeout(()=>controller.abort(),10000);
+const endpoint=url.split("?")[0];
+
+try{
+let r=await fetch(url,{
+cache:"no-store",
+signal:controller.signal
+});
+
+if(!r.ok){
+throw Error("HTTP "+r.status+" from "+endpoint);
 }
+
+return await r.json();
+
+}catch(e){
+if(e.name==="AbortError"){
+throw Error("Timed out after 10 seconds: "+endpoint);
+}
+throw Error("Network/API error from "+endpoint+": "+e.message);
+
+}finally{
+clearTimeout(timer);
+}
+}
+
 
 function status(s){
 $("status").textContent=s+" · "+new Date().toLocaleTimeString();
