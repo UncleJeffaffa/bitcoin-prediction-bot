@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -432,75 +433,113 @@ String(s%60).padStart(2,"0");
 $("mstate").textContent=n?"Time remaining in active market":"Market ended; refreshing.";
 }
 
+/* FIX: The dashboard was missing this refresh function. */
+async function refresh(){
+if(busy)return;
+busy=true;
+$("conn").textContent="CONNECTING";
+$("notes").textContent="Refreshing Coinbase candles and Polymarket market data...";
+status("Refresh started");
+
+try{
+const results=await Promise.allSettled([candles(),discover()]);
+const candleOK=results[0].status==="fulfilled";
+const marketOK=results[1].status==="fulfilled";
+const errors=[];
+
+if(!candleOK)errors.push("Coinbase: "+results[0].reason.message);
+if(!marketOK)errors.push("Polymarket: "+results[1].reason.message);
+
+if(candleOK&&marketOK){
+$("conn").textContent="LIVE";
+$("notes").textContent="Both feeds updated successfully. Refreshes every 10 seconds.";
+}else if(candleOK||marketOK){
+$("conn").textContent="PARTIAL";
+$("notes").textContent="One feed is unavailable. "+errors.join(" · ");
+}else{
+$("conn").textContent="OFFLINE";
+$("notes").textContent=errors.join(" · ");
+}
+
+$("saved").textContent=picks().length;
+status(candleOK||marketOK?"Refresh complete":"Both feeds failed");
+}catch(e){
+$("conn").textContent="ERROR";
+$("notes").textContent=e.message||String(e);
+status("Refresh failed");
+}finally{
+busy=false;
+}
+}
 
 function picks(){
-  try {
-    return JSON.parse(localStorage.getItem("pm15_picks") || "[]");
-  } catch(e) {
-    console.error("Storage read error:",e);
-    return [];
-  }
+try{
+return JSON.parse(localStorage.getItem("pm15_picks")||"[]");
+}catch(e){
+console.error("Storage read error:",e);
+return[];
+}
 }
 
 function save(){
-  if(!m||!analysis)return;
+if(!m||!analysis)return;
 
-  let a=picks();
+let a=picks();
 
-  a.push({
-    saved_at:new Date().toISOString(),
-    market:m.question||m.slug,
-    slug:m.slug,
-    end:m.endDate,
-    coinbase_btc:cs.at(-1)?.close,
-    signal:analysis.dir,
-    score:analysis.s,
-    up_ask:m.q?.ua?.p,
-    down_ask:m.q?.da?.p,
-    price_to_beat:beatFrom(m)
-  });
+a.push({
+saved_at:new Date().toISOString(),
+market:m.question||m.slug,
+slug:m.slug,
+end:m.endDate,
+coinbase_btc:cs.at(-1)?.close,
+signal:analysis.dir,
+score:analysis.s,
+up_ask:m.q?.ua?.p,
+down_ask:m.q?.da?.p,
+price_to_beat:beatFrom(m)
+});
 
-  try {
-    localStorage.setItem("pm15_picks",JSON.stringify(a));
-    $("saved").textContent=a.length;
-    status("Paper snapshot saved");
-  } catch(e) {
-    status("Storage unavailable: "+e.message);
-  }
+try{
+localStorage.setItem("pm15_picks",JSON.stringify(a));
+$("saved").textContent=a.length;
+status("Paper snapshot saved");
+}catch(e){
+status("Storage unavailable: "+e.message);
+}
 }
 
 function exportCSV(){
-  let a=picks();
+let a=picks();
 
-  if(!a.length){
-    status("No paper snapshots yet");
-    return;
-  }
+if(!a.length){
+status("No paper snapshots yet");
+return;
+}
 
-  let k=Object.keys(a[0]);
-  let csv=[
-    k.join(","),
-    ...a.map(o=>k.map(z=>'"'+String(o[z]??"").replace(/"/g,'""')+'"').join(","))
-  ].join("\n");
+let k=Object.keys(a[0]);
+let csv=[
+k.join(","),
+...a.map(o=>k.map(z=>'"'+String(o[z]??"").replace(/"/g,'""')+'"').join(","))
+].join("\n");
 
-  let url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
-  let el=document.createElement("a");
-  el.href=url;
-  el.download="polymarket_btc15_paper_log.csv";
-  el.click();
-  URL.revokeObjectURL(url);
+let url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+let el=document.createElement("a");
+el.href=url;
+el.download="polymarket_btc15_paper_log.csv";
+el.click();
+URL.revokeObjectURL(url);
 }
 
 window.onerror=function(message,source,line,column,error){
-  $("conn").textContent="JAVASCRIPT ERROR";
-  $("notes").textContent=String(message);
-  status("Script error at line "+line);
+$("conn").textContent="JAVASCRIPT ERROR";
+$("notes").textContent=String(message);
+status("Script error at line "+line);
 };
 
 window.addEventListener("unhandledrejection",function(event){
-  $("conn").textContent="PROMISE ERROR";
-  $("notes").textContent=String(event.reason);
-  status("Async error");
+$("conn").textContent="PROMISE ERROR";
+$("notes").textContent=String(event.reason);
+status("Async error");
 });
 
 $("refresh").onclick=refresh;
@@ -517,11 +556,11 @@ setInterval(refresh,10000);
 setInterval(countdown,1000);
 
 setInterval(()=>{
-  if(m&&end(m)<=Date.now()){
-    discover().catch(e=>{
-      $("notes").textContent="Market discovery: "+e.message;
-    });
-  }
+if(m&&end(m)<=Date.now()){
+discover().catch(e=>{
+$("notes").textContent="Market discovery: "+e.message;
+});
+}
 },2500);
 </script>
 </body>
