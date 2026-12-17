@@ -1,0 +1,14 @@
+{
+  "predictions": [
+    {
+      "slug": "btc-updown-15m-1797542100",
+      "market_start": 1797542100,
+      "recorded_at": "2026-12-17T21:15:06.054200+00:00",
+      "prediction": "DOWN",
+      "score": -3.25,
+      "outcome": null,
+      "correct": null,
+      "evaluated_at": null
+    }
+  ]
+}
