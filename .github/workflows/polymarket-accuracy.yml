@@ -1,4 +1,3 @@
-
 name: Polymarket Accuracy Recorder
 
 on:
@@ -33,12 +32,18 @@ jobs:
 
       - name: Save accuracy history
         run: |
-          if [ -f polymarket_accuracy.json ] && ! git diff --quiet -- polymarket_accuracy.json; then
+          if [ -f polymarket_accuracy.json ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add polymarket_accuracy.json
-            git commit -m "Update Polymarket accuracy history"
-            git push
+
+            if ! git diff --cached --quiet; then
+              git commit -m "Update Polymarket accuracy history"
+              git push
+            else
+              echo "No accuracy history changes to save."
+            fi
           else
-            echo "No accuracy history changes to save."
+            echo "Accuracy history file was not created."
+            exit 1
           fi
