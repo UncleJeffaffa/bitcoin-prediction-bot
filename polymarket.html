@@ -138,7 +138,7 @@ a{color:#9dc8ff}
 <div class="mini"><span class="label">Correct / incorrect</span><strong id="graded">0 / 0</strong></div>
 <div class="mini"><span class="label">Pending</span><strong id="pending">0</strong></div>
 </div>
-<div class="hint" style="margin-top:10px">Automatically records the first UP or DOWN signal seen for each 15-minute market and grades it against Polymarket's published winning outcome. WAIT signals are skipped. Records are stored in this browser only; the dashboard must be open to record signals.</div>
+<div class="hint" style="margin-top:10px">Combines this browser's saved history with predictions recorded automatically by the GitHub Actions recorder. Each market is counted once; WAIT signals are skipped. The GitHub recorder runs independently of this dashboard, and the dashboard loads its shared history when refreshed.</div>
 <div class="row" style="margin-top:12px;justify-content:flex-start">
 <button id="exportAccuracy">Export accuracy history</button>
 <button id="importAccuracy">Import accuracy history</button>
@@ -325,9 +325,12 @@ async function lookupSlug(slug) {
 /* AUTOMATIC PREDICTION ACCURACY TRACKER */
 
 const ACCURACY_KEY = 'pm15_accuracy_predictions';
+const SHARED_ACCURACY_URL = 'https://raw.githubusercontent.com/UncleJeffaffa/bitcoin-prediction-bot/main/polymarket_accuracy.json';
 let lastAccuracyCheck = 0;
+let lastSharedAccuracyFetch = 0;
+let sharedAccuracyPicks = [];
 
-function getAccuracyPicks() {
+function getLocalAccuracyPicks() {
   try {
     const value = JSON.parse(localStorage.getItem(ACCURACY_KEY) || '[]');
     return Array.isArray(value) ? value : [];
@@ -336,14 +339,93 @@ function getAccuracyPicks() {
   }
 }
 
+function normalizeSharedAccuracyPick(p) {
+  if(!p || typeof p.slug !== 'string' || !['UP','DOWN'].includes(p.prediction)) return null;
+  const settled = typeof p.correct === 'boolean';
+  return {
+    slug: p.slug,
+    market: p.slug,
+    signal: p.prediction,
+    score: Number.isFinite(Number(p.score)) ? Number(p.score) : null,
+    recorded_at: p.recorded_at || new Date().toISOString(),
+    status: settled ? 'settled' : 'pending',
+    correct: settled ? p.correct : null,
+    winning_outcome: p.outcome || null,
+    resolved_at: p.evaluated_at || null
+  };
+}
+
+function mergeAccuracyPicks(localPicks, sharedPicks) {
+  const merged = new Map();
+  for(const p of localPicks) {
+    if(p && typeof p.slug === 'string') merged.set(p.slug,p);
+  }
+  for(const incoming of sharedPicks) {
+    if(!incoming || !incoming.slug) continue;
+    const existing = merged.get(incoming.slug);
+    if(!existing) {
+      merged.set(incoming.slug,incoming);
+      continue;
+    }
+    if(existing.status !== 'settled' && incoming.status === 'settled') {
+      merged.set(incoming.slug,incoming);
+      continue;
+    }
+    if(existing.status === 'settled' && incoming.status !== 'settled') continue;
+    if(existing.status !== 'settled' && incoming.status !== 'settled') {
+      const oldTime = Date.parse(existing.recorded_at || 0) || Infinity;
+      const newTime = Date.parse(incoming.recorded_at || 0) || Infinity;
+      if(newTime < oldTime) merged.set(incoming.slug,incoming);
+    }
+  }
+  return Array.from(merged.values()).sort((a,b)=>
+    (Date.parse(a.recorded_at||0)||0)-(Date.parse(b.recorded_at||0)||0)
+  );
+}
+
+function getAccuracyPicks() {
+  return mergeAccuracyPicks(getLocalAccuracyPicks(),sharedAccuracyPicks);
+}
+
 function saveAccuracyPicks(picks) {
   localStorage.setItem(ACCURACY_KEY, JSON.stringify(picks));
+}
+
+async function refreshSharedAccuracy(force=false) {
+  const now = Date.now();
+  if(!force && now-lastSharedAccuracyFetch < 60000) return;
+  lastSharedAccuracyFetch = now;
+  try {
+    const response = await fetch(SHARED_ACCURACY_URL+'?t='+now,{
+      cache:'no-store',
+      headers:{'Accept':'application/json'}
+    });
+    if(!response.ok) {
+      if(response.status === 404) {
+        sharedAccuracyPicks = [];
+        renderAccuracy();
+        return;
+      }
+      throw new Error('Shared accuracy file returned HTTP '+response.status);
+    }
+    const data = await response.json();
+    const rows = Array.isArray(data) ? data : data.predictions;
+    if(!Array.isArray(rows)) throw new Error('Shared accuracy file has an unexpected format.');
+    sharedAccuracyPicks = rows.map(normalizeSharedAccuracyPick).filter(Boolean);
+    renderAccuracy();
+    $('accuracyTransferStatus').textContent =
+      'Shared GitHub history loaded: '+sharedAccuracyPicks.length+' records. Browser history is preserved and combined.';
+  } catch(error) {
+    $('accuracyTransferStatus').textContent =
+      'Shared history temporarily unavailable; showing saved browser history. '+error.message;
+    renderAccuracy();
+  }
 }
 
 function exportAccuracyHistory() {
   const picks = getAccuracyPicks();
   if (!picks.length) {
-    $('accuracyTransferStatus').textContent = 'No accuracy records found in this browser.';
+    $('accuracyTransferStatus').textContent = 'No accuracy records found.';
     return;
   }
   const payload = {
@@ -361,7 +443,7 @@ function exportAccuracyHistory() {
   link.click();
   link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
-  $('accuracyTransferStatus').textContent = 'Exported '+picks.length+' accuracy records. Keep this file safe.';
+  $('accuracyTransferStatus').textContent = 'Exported '+picks.length+' combined accuracy records. Keep this file safe.';
 }
 
 function importAccuracyHistory(file) {
@@ -377,20 +459,7 @@ function importAccuracyHistory(file) {
         ['pending','settled'].includes(p.status)
       );
       if (!valid.length) throw new Error('No valid accuracy records were found in that file.');
-      const merged = new Map(getAccuracyPicks().map(p=>[p.slug,p]));
-      for (const incoming of valid) {
-        const existing = merged.get(incoming.slug);
-        if (!existing ||
-            (existing.status !== 'settled' && incoming.status === 'settled') ||
-            (existing.status === incoming.status &&
-             Date.parse(incoming.resolved_at || incoming.recorded_at || 0) >
-             Date.parse(existing.resolved_at || existing.recorded_at || 0))) {
-          merged.set(incoming.slug,incoming);
-        }
-      }
-      const result = Array.from(merged.values()).sort((a,b)=>
-        Date.parse(a.recorded_at||0)-Date.parse(b.recorded_at||0)
-      );
+      const result = mergeAccuracyPicks(getAccuracyPicks(),valid);
       saveAccuracyPicks(result);
       renderAccuracy();
       $('accuracyTransferStatus').textContent =
@@ -409,22 +478,17 @@ function renderAccuracy() {
   const picks = getAccuracyPicks();
   const settled = picks.filter(p => p.status === 'settled' && typeof p.correct === 'boolean');
   const correct = settled.filter(p => p.correct).length;
-
-  const recent = settled
-    .slice()
-    .sort((a,b) => Date.parse(b.recorded_at)-Date.parse(a.recorded_at))
+  const recent = settled.slice()
+    .sort((a,b) => Date.parse(b.recorded_at||0)-Date.parse(a.recorded_at||0))
     .slice(0,20);
-
   const recentCorrect = recent.filter(p => p.correct).length;
 
   $('accuracy').textContent = settled.length
     ? (100*correct/settled.length).toFixed(1)+'%'
     : '—';
-
   $('recentAccuracy').textContent = recent.length
     ? (100*recentCorrect/recent.length).toFixed(1)+'% ('+recentCorrect+'/'+recent.length+')'
     : '—';
-
   $('graded').textContent = correct+' / '+(settled.length-correct);
   $('pending').textContent = picks.filter(p => p.status === 'pending').length;
 }
@@ -439,14 +503,12 @@ function recordPredictionIfNeeded() {
   const now = Date.now();
   const start = marketStartTime(market);
   const end = marketEndTime(market);
-
   if(!start || !end || now < start || now >= end) {
     renderAccuracy();
     return;
   }
 
   const picks = getAccuracyPicks();
-
   if(picks.some(p => p.slug === market.slug)) {
     renderAccuracy();
     return;
@@ -467,13 +529,11 @@ function recordPredictionIfNeeded() {
   } catch(error) {
     setStatus('Accuracy storage unavailable: '+error.message);
   }
-
   renderAccuracy();
 }
 
 async function gradeAccuracyPredictions() {
   const now = Date.now();
-
   if(now-lastAccuracyCheck < 60000) return;
   lastAccuracyCheck = now;
 
@@ -482,44 +542,29 @@ async function gradeAccuracyPredictions() {
 
   for(const pick of picks) {
     if(pick.status !== 'pending') continue;
-
-    const start = Number(
-      String(pick.slug || '').match(/btc-updown-15m-(\d+)/)?.[1]
-    );
-
+    const start = Number(String(pick.slug || '').match(/btc-updown-15m-(\d+)/)?.[1]);
     if(!Number.isFinite(start) || !start || now < (start+930)*1000) continue;
 
     try {
       const resolved = await lookupSlug(pick.slug);
       if(!resolved || resolved.closed !== true) continue;
-
-      const outcomes = parseArray(resolved.outcomes)
-        .map(v => String(v).toLowerCase());
-
+      const outcomes = parseArray(resolved.outcomes).map(v => String(v).toLowerCase());
       const prices = parseArray(resolved.outcomePrices).map(Number);
-
       if(!outcomes.length || outcomes.length !== prices.length) continue;
 
       let winner = null;
-
       for(let i=0;i<outcomes.length;i++) {
         if(prices[i] >= 0.99) {
-          if(outcomes[i] === 'up' || outcomes[i].startsWith('up ')) {
-            winner = 'UP';
-          } else if(outcomes[i] === 'down' || outcomes[i].startsWith('down ')) {
-            winner = 'DOWN';
-          }
+          if(outcomes[i] === 'up' || outcomes[i].startsWith('up ')) winner = 'UP';
+          else if(outcomes[i] === 'down' || outcomes[i].startsWith('down ')) winner = 'DOWN';
         }
       }
-
       if(!winner) continue;
-
       pick.status = 'settled';
       pick.winning_outcome = winner;
       pick.correct = pick.signal === winner;
       pick.resolved_at = new Date().toISOString();
       changed = true;
-
     } catch(_) {
       // Keep the prediction pending if the public result is unavailable.
     }
@@ -532,7 +577,6 @@ async function gradeAccuracyPredictions() {
       setStatus('Could not save graded results: '+error.message);
     }
   }
-
   renderAccuracy();
 }
 
@@ -889,6 +933,7 @@ async function refresh() {
   setStatus('Refresh started');
 
   const results=await Promise.allSettled([loadCandles(),loadMarket()]);
+  await refreshSharedAccuracy();
   await gradeAccuracyPredictions();
 
   const candleOK=results[0].status==='fulfilled';
@@ -927,6 +972,7 @@ $('save').addEventListener('click',saveSnapshot);
 $('export').addEventListener('click',exportCSV);
 $('saved').textContent=getPicks().length;
 renderAccuracy();
+refreshSharedAccuracy(true);
 $('conn').textContent='JAVASCRIPT RUNNING';
 $('notes').textContent='JavaScript started; connecting to live feeds…';
 setStatus('Startup successful');
