@@ -67,9 +67,9 @@ a{color:#9dc8ff}
 </section>
 
 <section class="card">
-<div class="label">Price to beat</div>
+<div class="label">Price to beat · Chainlink</div>
 <div class="big" id="beat">Not verified</div>
-<div class="hint" id="beatnote">Will not be guessed from Coinbase spot.</div>
+<div class="hint" id="beatnote">Only the official Polymarket event value is displayed.</div>
 </section>
 
 <section class="card wide">
@@ -227,15 +227,52 @@ function getTokens(m) {
   return {up,down};
 }
 
-function findPriceToBeat(m) {
-  const text=[m.description,m.question,m.rules].filter(Boolean).join(' ');
-  const patterns=[
-    /(?:price to beat|starting price|opening price)[^$\d]{0,35}\$?([\d,]+(?:\.\d+)?)/i,
-    /(?:above|below)\s*\$([\d,]+(?:\.\d+)?)/i
+function readEventMetadata(value) {
+  if(!value) return null;
+  if(typeof value === 'string') {
+    try { value = JSON.parse(value); } catch(_) { return null; }
+  }
+  return value && typeof value === 'object' ? value : null;
+}
+
+async function loadEventMetadata(slug, marketData) {
+  const embedded = readEventMetadata(marketData.eventMetadata);
+  if(embedded && embedded.priceToBeat != null) return embedded;
+
+  const nested = Array.isArray(marketData.events)
+    ? marketData.events.map(event => readEventMetadata(event.eventMetadata)).find(meta => meta && meta.priceToBeat != null)
+    : null;
+  if(nested) return nested;
+
+  const urls = [
+    'https://gamma-api.polymarket.com/events?slug=' + encodeURIComponent(slug),
+    'https://gamma-api.polymarket.com/events/slug/' + encodeURIComponent(slug)
   ];
-  for(const pattern of patterns) {
-    const match=text.match(pattern);
-    if(match) return Number(match[1].replace(/,/g,''));
+
+  for(const url of urls) {
+    try {
+      const result = await fetchJSON(url);
+      const events = Array.isArray(result) ? result : [result];
+      const event = events.find(item => item && item.slug === slug) || events.find(Boolean);
+      const metadata = readEventMetadata(event && event.eventMetadata);
+      if(metadata && metadata.priceToBeat != null) return metadata;
+    } catch(_) {
+      // Try the alternate public Gamma event lookup.
+    }
+  }
+  return embedded || null;
+}
+
+function findPriceToBeat(m, metadata) {
+  const sources = [
+    readEventMetadata(metadata),
+    readEventMetadata(m.eventMetadata),
+    ...(Array.isArray(m.events) ? m.events.map(event => readEventMetadata(event.eventMetadata)) : [])
+  ];
+  for(const source of sources) {
+    if(!source || source.priceToBeat == null) continue;
+    const price = Number(source.priceToBeat);
+    if(Number.isFinite(price) && price > 0) return price;
   }
   return null;
 }
@@ -277,7 +314,7 @@ async function loadMarket() {
     $('window').textContent='Exact current-window lookup returned no active market.';
     $('marketlink').href='https://polymarket.com';
     $('beat').textContent='Not verified';
-    $('beatnote').textContent='No verified starting price in market metadata.';
+    $('beatnote').textContent='No verified Polymarket eventMetadata.priceToBeat is available.';
     $('mstate').textContent='No active market';
     $('timer').textContent='—';
     $('upask').textContent='—';
@@ -296,11 +333,13 @@ async function loadMarket() {
   $('window').textContent=new Date(startMs).toLocaleTimeString()+' → '+new Date(endMs).toLocaleTimeString();
   $('marketlink').href='https://polymarket.com/event/'+market.slug;
 
-  const beat=findPriceToBeat(market);
-  $('beat').textContent=beat ? fmt(beat) : 'Not verified';
+  const eventMetadata = await loadEventMetadata(market.slug, market);
+  market.eventMetadata = eventMetadata;
+  const beat=findPriceToBeat(market,eventMetadata);
+  $('beat').textContent=beat ? fmt(beat) : 'Not published yet';
   $('beatnote').textContent=beat
-    ? 'Parsed from market text; verify published rules.'
-    : 'No reliable price-to-beat field found.';
+    ? 'Polymarket eventMetadata.priceToBeat · Chainlink reference.'
+    : 'Polymarket has not published eventMetadata.priceToBeat yet. It may appear after the window closes.';
 
   market.tokens=getTokens(market);
   await loadBooks();
@@ -466,7 +505,7 @@ function saveSnapshot() {
     coinbase_btc:candlesData.at(-1)?.close,
     signal:signalData.direction,
     score:signalData.score,
-    price_to_beat:findPriceToBeat(market)
+    price_to_beat:findPriceToBeat(market,market.eventMetadata)
   });
   try {
     localStorage.setItem('pm15_picks',JSON.stringify(picks));
