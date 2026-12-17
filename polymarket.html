@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -565,8 +566,8 @@ function renderEntryAdvisor() {
   }
 
   const latest = candlesData.at(-1);
-  if(!latest || Date.now()-latest.time > 120000) {
-    waiting('Coinbase candle data is missing or older than two minutes.');
+  if(!latest || Date.now()-latest.time > 180000) {
+    waiting('Coinbase candle data is missing or older than three minutes.');
     return;
   }
 
