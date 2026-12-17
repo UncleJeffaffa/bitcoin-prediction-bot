@@ -313,11 +313,11 @@ def main():
     else:
         print(f"Already recorded this market: {slug}")
 
-    if changed:
-        save_history(history)
-        print("Accuracy history saved.")
-    else:
-        print("No accuracy history changes.")
+if changed or not os.path.exists(HISTORY_FILE):
+    save_history(history)
+    print("Accuracy history saved.")
+else:
+    print("No accuracy history changes.")
 
     total = len(history["predictions"])
     settled = [
