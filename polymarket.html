@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -139,6 +138,12 @@ a{color:#9dc8ff}
 <div class="mini"><span class="label">Pending</span><strong id="pending">0</strong></div>
 </div>
 <div class="hint" style="margin-top:10px">Automatically records the first UP or DOWN signal seen for each 15-minute market and grades it against Polymarket's published winning outcome. WAIT signals are skipped. Records are stored in this browser only; the dashboard must be open to record signals.</div>
+<div class="row" style="margin-top:12px;justify-content:flex-start">
+<button id="exportAccuracy">Export accuracy history</button>
+<button id="importAccuracy">Import accuracy history</button>
+<input id="accuracyImportFile" type="file" accept=".json,application/json" hidden>
+</div>
+<div class="hint" id="accuracyTransferStatus" style="margin-top:8px">Export your Safari history first, then import that file from the Home Screen dashboard.</div>
 </section>
 
 <section class="card wide">
@@ -332,6 +337,71 @@ function getAccuracyPicks() {
 
 function saveAccuracyPicks(picks) {
   localStorage.setItem(ACCURACY_KEY, JSON.stringify(picks));
+}
+
+function exportAccuracyHistory() {
+  const picks = getAccuracyPicks();
+  if (!picks.length) {
+    $('accuracyTransferStatus').textContent = 'No accuracy records found in this browser.';
+    return;
+  }
+  const payload = {
+    format: 'polymarket-btc15-accuracy',
+    version: 1,
+    exported_at: new Date().toISOString(),
+    predictions: picks
+  };
+  const blob = new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'polymarket_btc15_accuracy_history.json';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  $('accuracyTransferStatus').textContent = 'Exported '+picks.length+' accuracy records. Keep this file safe.';
+}
+
+function importAccuracyHistory(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ''));
+      const imported = Array.isArray(parsed) ? parsed : parsed.predictions;
+      if (!Array.isArray(imported)) throw new Error('This file does not contain accuracy predictions.');
+      const valid = imported.filter(p =>
+        p && typeof p.slug === 'string' &&
+        ['UP','DOWN'].includes(p.signal) &&
+        ['pending','settled'].includes(p.status)
+      );
+      if (!valid.length) throw new Error('No valid accuracy records were found in that file.');
+      const merged = new Map(getAccuracyPicks().map(p=>[p.slug,p]));
+      for (const incoming of valid) {
+        const existing = merged.get(incoming.slug);
+        if (!existing ||
+            (existing.status !== 'settled' && incoming.status === 'settled') ||
+            (existing.status === incoming.status &&
+             Date.parse(incoming.resolved_at || incoming.recorded_at || 0) >
+             Date.parse(existing.resolved_at || existing.recorded_at || 0))) {
+          merged.set(incoming.slug,incoming);
+        }
+      }
+      const result = Array.from(merged.values()).sort((a,b)=>
+        Date.parse(a.recorded_at||0)-Date.parse(b.recorded_at||0)
+      );
+      saveAccuracyPicks(result);
+      renderAccuracy();
+      $('accuracyTransferStatus').textContent =
+        'Imported/merged '+valid.length+' records. This browser now has '+result.length+' total records.';
+    } catch(error) {
+      $('accuracyTransferStatus').textContent = 'Import failed: '+error.message;
+    }
+  };
+  reader.onerror = () => {
+    $('accuracyTransferStatus').textContent = 'Could not read the selected file.';
+  };
+  reader.readAsText(file);
 }
 
 function renderAccuracy() {
@@ -844,6 +914,13 @@ async function refresh() {
   busy=false;
 }
 
+$('exportAccuracy').addEventListener('click',exportAccuracyHistory);
+$('importAccuracy').addEventListener('click',()=>$('accuracyImportFile').click());
+$('accuracyImportFile').addEventListener('change',event=>{
+  const file=event.target.files && event.target.files[0];
+  if(file) importAccuracyHistory(file);
+  event.target.value='';
+});
 $('refresh').addEventListener('click',refresh);
 $('save').addEventListener('click',saveSnapshot);
 $('export').addEventListener('click',exportCSV);
