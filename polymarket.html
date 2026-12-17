@@ -32,6 +32,9 @@ button:disabled{opacity:.5}
 a{color:#9dc8ff}
 .bar{height:7px;background:#263650;border-radius:8px;overflow:hidden;margin-top:9px}
 .bar i{display:block;height:100%;background:#7eb7ff;width:0}
+.advisor-status{font-size:22px;font-weight:900;margin:8px 0}
+.advisor-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.advisor-note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:10px}
 @media(max-width:700px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:span 2}}
 @media(max-width:390px){.grid{grid-template-columns:1fr}.wide{grid-column:span 1}}
 </style>
@@ -111,6 +114,23 @@ a{color:#9dc8ff}
 </section>
 
 <section class="card wide">
+<div class="label">Entry Price Advisor</div>
+<div class="advisor-status amber" id="entryStatus">WAITING FOR DATA</div>
+<div class="advisor-grid">
+<div class="mini"><span class="label">Recommended side</span><strong id="entrySide">—</strong></div>
+<div class="mini"><span class="label">Current ask</span><strong id="entryAsk">—</strong></div>
+<div class="mini"><span class="label">Ideal buy price</span><strong id="entryIdeal">—</strong></div>
+<div class="mini"><span class="label">Maximum buy price</span><strong id="entryMax">—</strong></div>
+</div>
+<div class="advisor-grid">
+<div class="mini"><span class="label">Estimated fair value</span><strong id="entryFair">—</strong></div>
+<div class="mini"><span class="label">Potential return at ideal price</span><strong id="entryReturn">—</strong></div>
+</div>
+<div class="advisor-note" id="entryReason">The advisor needs a live market, current candles, a directional signal, and an available order book.</div>
+<div class="advisor-note">Important: These entry prices are a rough score-based paper-trading heuristic, not a validated probability or a guarantee of profit. Check the actual order book before making any decision.</div>
+</section>
+
+<section class="card wide">
 <div class="label">Prediction accuracy · automatic grading</div>
 <div class="stats">
 <div class="mini"><span class="label">Overall accuracy</span><strong id="accuracy">—</strong></div>
@@ -164,6 +184,7 @@ let candlesData = [];
 let market = null;
 let signalData = null;
 let busy = false;
+let orderBookData = {upAsk:null,downAsk:null,updatedAt:0};
 
 const fmt = n => Number.isFinite(Number(n))
   ? '$' + Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -355,7 +376,6 @@ function recordPredictionIfNeeded() {
 
   const picks = getAccuracyPicks();
 
-  // Only the first directional signal is counted for each market.
   if(picks.some(p => p.slug === market.slug)) {
     renderAccuracy();
     return;
@@ -383,7 +403,6 @@ function recordPredictionIfNeeded() {
 async function gradeAccuracyPredictions() {
   const now = Date.now();
 
-  // Avoid repeatedly querying the resolution API.
   if(now-lastAccuracyCheck < 60000) return;
   lastAccuracyCheck = now;
 
@@ -397,7 +416,6 @@ async function gradeAccuracyPredictions() {
       String(pick.slug || '').match(/btc-updown-15m-(\d+)/)?.[1]
     );
 
-    // Wait until the market's scheduled end plus a 30-second buffer.
     if(!Number.isFinite(start) || !start || now < (start+930)*1000) continue;
 
     try {
@@ -423,7 +441,6 @@ async function gradeAccuracyPredictions() {
         }
       }
 
-      // Do not grade until Polymarket publishes a clear winning outcome.
       if(!winner) continue;
 
       pick.status = 'settled';
@@ -449,6 +466,81 @@ async function gradeAccuracyPredictions() {
 }
 
 /* END ACCURACY TRACKER */
+
+/* ENTRY PRICE ADVISOR */
+
+function renderEntryAdvisor() {
+  const side = signalData?.direction;
+
+  function waiting(message) {
+    $('entryStatus').textContent='WAIT — NO ENTRY';
+    $('entryStatus').className='advisor-status amber';
+    $('entrySide').textContent=side || '—';
+    $('entryAsk').textContent='—';
+    $('entryIdeal').textContent='—';
+    $('entryMax').textContent='—';
+    $('entryFair').textContent='—';
+    $('entryReturn').textContent='—';
+    $('entryReason').textContent=message;
+  }
+
+  if(!market) {
+    waiting('No active Polymarket market was found.');
+    return;
+  }
+
+  if(!signalData || !['UP','DOWN'].includes(side)) {
+    waiting('The technical lean is WAIT. No side is recommended.');
+    return;
+  }
+
+  const latest = candlesData.at(-1);
+  if(!latest || Date.now()-latest.time > 120000) {
+    waiting('Coinbase candle data is missing or older than two minutes.');
+    return;
+  }
+
+  const remaining = marketEndTime(market)-Date.now();
+  if(remaining < 90000) {
+    waiting('Less than 90 seconds remain in this market. Avoid a late entry.');
+    return;
+  }
+
+  const ask = side==='UP' ? orderBookData.upAsk : orderBookData.downAsk;
+  if(!Number.isFinite(ask) || ask<=0 || ask>=1) {
+    waiting('The current '+side+' order-book ask is unavailable.');
+    return;
+  }
+
+  // This is a deliberately conservative, unvalidated score-based heuristic.
+  const fair = Math.min(0.85,0.50+Math.min(0.13,Math.abs(signalData.score)*0.04));
+  const maxEntry = Math.max(0.05,fair-0.05);
+  const idealEntry = Math.max(0.03,maxEntry-0.03);
+  const potentialReturn = ((1/idealEntry)-1)*100;
+
+  $('entrySide').textContent=side;
+  $('entryAsk').textContent=cents(ask);
+  $('entryIdeal').textContent=cents(idealEntry);
+  $('entryMax').textContent=cents(maxEntry);
+  $('entryFair').textContent=cents(fair);
+  $('entryReturn').textContent=potentialReturn.toFixed(1)+'%';
+
+  if(ask<=idealEntry) {
+    $('entryStatus').textContent='GOOD ENTRY PRICE';
+    $('entryStatus').className='advisor-status green';
+    $('entryReason').textContent='The current '+side+' ask is at or below the heuristic ideal price. This is only a paper-trading signal, not proof of positive expected value.';
+  } else if(ask<=maxEntry) {
+    $('entryStatus').textContent='WITHIN MAX PRICE';
+    $('entryStatus').className='advisor-status amber';
+    $('entryReason').textContent='The current ask is below the heuristic maximum but above the ideal price. A better entry would be at or below '+cents(idealEntry)+'.';
+  } else {
+    $('entryStatus').textContent='WAIT FOR LOWER PRICE';
+    $('entryStatus').className='advisor-status red';
+    $('entryReason').textContent='The current ask is above the heuristic maximum of '+cents(maxEntry)+'. Do not chase the price according to this advisor.';
+  }
+}
+
+/* END ENTRY PRICE ADVISOR */
 
 async function loadMarket() {
   const now=Date.now();
@@ -488,9 +580,11 @@ async function loadMarket() {
     $('upbid').textContent='Bid —';
     $('dnask').textContent='—';
     $('dnbid').textContent='Bid —';
+    orderBookData={upAsk:null,downAsk:null,updatedAt:0};
     $('spread').textContent=errors.length
       ? 'Market lookup failed: '+errors[errors.length-1]
       : 'No active market returned for the current window.';
+    renderEntryAdvisor();
     return;
   }
 
@@ -522,7 +616,12 @@ function bestLevel(book,side) {
 }
 
 async function loadBooks() {
-  if(!market?.tokens) return;
+  if(!market?.tokens) {
+    orderBookData={upAsk:null,downAsk:null,updatedAt:0};
+    renderEntryAdvisor();
+    return;
+  }
+
   const ids=[market.tokens.up,market.tokens.down];
   const books=await Promise.all(ids.map(id=>
     id ? fetchJSON(BOOK_URL+encodeURIComponent(id)).catch(()=>null) : Promise.resolve(null)
@@ -530,6 +629,12 @@ async function loadBooks() {
 
   const ua=bestLevel(books[0],'asks'), ub=bestLevel(books[0],'bids');
   const da=bestLevel(books[1],'asks'), db=bestLevel(books[1],'bids');
+
+  orderBookData={
+    upAsk:ua ? ua.price : null,
+    downAsk:da ? da.price : null,
+    updatedAt:Date.now()
+  };
 
   $('upask').textContent=ua ? cents(ua.price) : '—';
   $('upbid').textContent='Bid '+(ub ? cents(ub.price) : '—');
@@ -539,6 +644,8 @@ async function loadBooks() {
   $('spread').textContent=ua&&ub&&da&&db
     ? 'UP spread '+(100*(ua.price-ub.price)).toFixed(1)+'¢ · DOWN spread '+(100*(da.price-db.price)).toFixed(1)+'¢'
     : 'Market found, but one or both order books are unavailable.';
+
+  renderEntryAdvisor();
 }
 
 function ema(values,period) {
@@ -598,6 +705,8 @@ function calculateSignal() {
     $('signal').textContent='WAIT';
     $('score').textContent='Need at least 25 candles; received '+candlesData.length+'.';
     $('save').disabled=true;
+    signalData=null;
+    renderEntryAdvisor();
     return;
   }
 
@@ -631,6 +740,7 @@ function calculateSignal() {
   $('mom').textContent=(momentum>0?'+':'')+momentum.toFixed(3)+'%';
   $('candle').textContent=green?'Green':'Red';
   $('save').disabled=false;
+  renderEntryAdvisor();
 }
 
 async function loadCandles() {
@@ -673,7 +783,9 @@ function saveSnapshot() {
     coinbase_btc:candlesData.at(-1)?.close,
     signal:signalData.direction,
     score:signalData.score,
-    price_to_beat:findPriceToBeat(market,market.eventMetadata)
+    price_to_beat:findPriceToBeat(market,market.eventMetadata),
+    up_ask:orderBookData.upAsk,
+    down_ask:orderBookData.downAsk
   });
   try {
     localStorage.setItem('pm15_picks',JSON.stringify(picks));
