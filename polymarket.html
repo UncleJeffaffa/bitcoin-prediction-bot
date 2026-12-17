@@ -111,6 +111,17 @@ a{color:#9dc8ff}
 </section>
 
 <section class="card wide">
+<div class="label">Prediction accuracy · automatic grading</div>
+<div class="stats">
+<div class="mini"><span class="label">Overall accuracy</span><strong id="accuracy">—</strong></div>
+<div class="mini"><span class="label">Recent 20 settled</span><strong id="recentAccuracy">—</strong></div>
+<div class="mini"><span class="label">Correct / incorrect</span><strong id="graded">0 / 0</strong></div>
+<div class="mini"><span class="label">Pending</span><strong id="pending">0</strong></div>
+</div>
+<div class="hint" style="margin-top:10px">Automatically records the first UP or DOWN signal seen for each 15-minute market and grades it against Polymarket's published winning outcome. WAIT signals are skipped. Records are stored in this browser only; the dashboard must be open to record signals.</div>
+</section>
+
+<section class="card wide">
 <div class="row">
 <div>
 <div class="label">Paper snapshots</div>
@@ -284,6 +295,161 @@ async function lookupSlug(slug) {
   return result && result.slug ? result : null;
 }
 
+/* AUTOMATIC PREDICTION ACCURACY TRACKER */
+
+const ACCURACY_KEY = 'pm15_accuracy_predictions';
+let lastAccuracyCheck = 0;
+
+function getAccuracyPicks() {
+  try {
+    const value = JSON.parse(localStorage.getItem(ACCURACY_KEY) || '[]');
+    return Array.isArray(value) ? value : [];
+  } catch(_) {
+    return [];
+  }
+}
+
+function saveAccuracyPicks(picks) {
+  localStorage.setItem(ACCURACY_KEY, JSON.stringify(picks));
+}
+
+function renderAccuracy() {
+  const picks = getAccuracyPicks();
+  const settled = picks.filter(p => p.status === 'settled' && typeof p.correct === 'boolean');
+  const correct = settled.filter(p => p.correct).length;
+
+  const recent = settled
+    .slice()
+    .sort((a,b) => Date.parse(b.recorded_at)-Date.parse(a.recorded_at))
+    .slice(0,20);
+
+  const recentCorrect = recent.filter(p => p.correct).length;
+
+  $('accuracy').textContent = settled.length
+    ? (100*correct/settled.length).toFixed(1)+'%'
+    : '—';
+
+  $('recentAccuracy').textContent = recent.length
+    ? (100*recentCorrect/recent.length).toFixed(1)+'% ('+recentCorrect+'/'+recent.length+')'
+    : '—';
+
+  $('graded').textContent = correct+' / '+(settled.length-correct);
+  $('pending').textContent = picks.filter(p => p.status === 'pending').length;
+}
+
+function recordPredictionIfNeeded() {
+  if(!market || !signalData || !market.slug ||
+     !['UP','DOWN'].includes(signalData.direction)) {
+    renderAccuracy();
+    return;
+  }
+
+  const now = Date.now();
+  const start = marketStartTime(market);
+  const end = marketEndTime(market);
+
+  if(!start || !end || now < start || now >= end) {
+    renderAccuracy();
+    return;
+  }
+
+  const picks = getAccuracyPicks();
+
+  // Only the first directional signal is counted for each market.
+  if(picks.some(p => p.slug === market.slug)) {
+    renderAccuracy();
+    return;
+  }
+
+  picks.push({
+    slug: market.slug,
+    market: market.question || market.slug,
+    signal: signalData.direction,
+    score: signalData.score,
+    recorded_at: new Date().toISOString(),
+    status: 'pending',
+    correct: null
+  });
+
+  try {
+    saveAccuracyPicks(picks);
+  } catch(error) {
+    setStatus('Accuracy storage unavailable: '+error.message);
+  }
+
+  renderAccuracy();
+}
+
+async function gradeAccuracyPredictions() {
+  const now = Date.now();
+
+  // Avoid repeatedly querying the resolution API.
+  if(now-lastAccuracyCheck < 60000) return;
+  lastAccuracyCheck = now;
+
+  const picks = getAccuracyPicks();
+  let changed = false;
+
+  for(const pick of picks) {
+    if(pick.status !== 'pending') continue;
+
+    const start = Number(
+      String(pick.slug || '').match(/btc-updown-15m-(\d+)/)?.[1]
+    );
+
+    // Wait until the market's scheduled end plus a 30-second buffer.
+    if(!Number.isFinite(start) || !start || now < (start+930)*1000) continue;
+
+    try {
+      const resolved = await lookupSlug(pick.slug);
+      if(!resolved || resolved.closed !== true) continue;
+
+      const outcomes = parseArray(resolved.outcomes)
+        .map(v => String(v).toLowerCase());
+
+      const prices = parseArray(resolved.outcomePrices).map(Number);
+
+      if(!outcomes.length || outcomes.length !== prices.length) continue;
+
+      let winner = null;
+
+      for(let i=0;i<outcomes.length;i++) {
+        if(prices[i] >= 0.99) {
+          if(outcomes[i] === 'up' || outcomes[i].startsWith('up ')) {
+            winner = 'UP';
+          } else if(outcomes[i] === 'down' || outcomes[i].startsWith('down ')) {
+            winner = 'DOWN';
+          }
+        }
+      }
+
+      // Do not grade until Polymarket publishes a clear winning outcome.
+      if(!winner) continue;
+
+      pick.status = 'settled';
+      pick.winning_outcome = winner;
+      pick.correct = pick.signal === winner;
+      pick.resolved_at = new Date().toISOString();
+      changed = true;
+
+    } catch(_) {
+      // Keep the prediction pending if the public result is unavailable.
+    }
+  }
+
+  if(changed) {
+    try {
+      saveAccuracyPicks(picks);
+    } catch(error) {
+      setStatus('Could not save graded results: '+error.message);
+    }
+  }
+
+  renderAccuracy();
+}
+
+/* END ACCURACY TRACKER */
+
 async function loadMarket() {
   const now=Date.now();
   const start=currentWindowStart();
@@ -308,6 +474,7 @@ async function loadMarket() {
   }
 
   market=found;
+  recordPredictionIfNeeded();
 
   if(!market) {
     $('market').textContent='No active BTC 15m market found';
@@ -452,6 +619,7 @@ function calculateSignal() {
 
   const direction=score>=1?'UP':score<=-1?'DOWN':'WAIT';
   signalData={direction,score};
+  recordPredictionIfNeeded();
 
   $('signal').textContent=direction;
   $('signal').className='signal '+(direction==='UP'?'green':direction==='DOWN'?'red':'amber');
@@ -538,6 +706,8 @@ async function refresh() {
   setStatus('Refresh started');
 
   const results=await Promise.allSettled([loadCandles(),loadMarket()]);
+  await gradeAccuracyPredictions();
+
   const candleOK=results[0].status==='fulfilled';
   const marketOK=results[1].status==='fulfilled';
   const errors=[];
@@ -566,6 +736,7 @@ $('refresh').addEventListener('click',refresh);
 $('save').addEventListener('click',saveSnapshot);
 $('export').addEventListener('click',exportCSV);
 $('saved').textContent=getPicks().length;
+renderAccuracy();
 $('conn').textContent='JAVASCRIPT RUNNING';
 $('notes').textContent='JavaScript started; connecting to live feeds…';
 setStatus('Startup successful');
