@@ -19,6 +19,7 @@ def get_json(url):
         url,
         headers={"User-Agent": USER_AGENT}
     )
+
     with urllib.request.urlopen(request, timeout=20) as response:
         return json.loads(response.read().decode("utf-8"))
 
@@ -64,6 +65,7 @@ def get_candles():
     rows = get_json(url)
 
     candles = []
+
     for row in rows:
         if len(row) < 5:
             continue
@@ -78,8 +80,8 @@ def get_candles():
 
     candles.sort(key=lambda candle: candle["time"])
 
-    # Ignore the currently forming one-minute candle.
     current_minute = int(time.time()) // 60 * 60
+
     candles = [
         candle for candle in candles
         if candle["time"] < current_minute
@@ -96,7 +98,10 @@ def ema(values, period):
     result = values[0]
 
     for value in values[1:]:
-        result = (value * multiplier) + (result * (1 - multiplier))
+        result = (
+            value * multiplier
+            + result * (1 - multiplier)
+        )
 
     return result
 
@@ -120,12 +125,15 @@ def rsi(values, period=14):
         return 100
 
     relative_strength = average_gain / average_loss
+
     return 100 - (100 / (1 + relative_strength))
 
 
 def calculate_signal(candles):
     if len(candles) < 25:
-        raise RuntimeError("Not enough completed Coinbase candles.")
+        raise RuntimeError(
+            "Not enough completed Coinbase candles."
+        )
 
     closes = [candle["close"] for candle in candles]
 
@@ -175,7 +183,10 @@ def calculate_signal(candles):
 def current_market_slug():
     now = int(time.time())
     market_start = (now // 900) * 900
-    return f"btc-updown-15m-{market_start}", market_start
+
+    slug = f"btc-updown-15m-{market_start}"
+
+    return slug, market_start
 
 
 def get_market(slug):
@@ -193,7 +204,10 @@ def get_market_outcome(market):
     if isinstance(prices, str):
         prices = json.loads(prices)
 
-    if not isinstance(outcomes, list) or not isinstance(prices, list):
+    if not isinstance(outcomes, list):
+        return None
+
+    if not isinstance(prices, list):
         return None
 
     for outcome, price in zip(outcomes, prices):
@@ -220,37 +234,45 @@ def grade_predictions(history):
             continue
 
         market_start = prediction.get("market_start")
+
         if not isinstance(market_start, (int, float)):
             continue
 
-        # Allow time for the market to close and settle.
         if now < market_start + 930:
             continue
 
         slug = prediction.get("slug")
+
         if not slug:
             continue
 
         try:
             market = get_market(slug)
             outcome = get_market_outcome(market)
+
         except Exception as error:
-            print(f"Could not check settlement for {slug}: {error}")
+            print(
+                f"Could not check settlement for {slug}: {error}"
+            )
             continue
 
         if outcome:
             prediction["outcome"] = outcome
+
             prediction["correct"] = (
                 prediction.get("prediction") == outcome
             )
+
             prediction["evaluated_at"] = datetime.now(
                 timezone.utc
             ).isoformat()
 
             changed = True
+
             print(
-                f"Settled {slug}: prediction="
-                f"{prediction.get('prediction')}, outcome={outcome}, "
+                f"Settled {slug}: "
+                f"prediction={prediction.get('prediction')}, "
+                f"outcome={outcome}, "
                 f"correct={prediction['correct']}"
             )
 
@@ -259,15 +281,13 @@ def grade_predictions(history):
 
 def main():
     history = load_history()
-    changed = False
 
-    # Grade any older predictions that have settled.
+    # Grade previously recorded predictions.
     if grade_predictions(history):
-        changed = True
+        print("Older predictions were graded.")
 
     slug, market_start = current_market_slug()
 
-    # Never record more than one prediction for the same market.
     already_recorded = any(
         item.get("slug") == slug
         for item in history["predictions"]
@@ -276,6 +296,7 @@ def main():
     if not already_recorded:
         try:
             candles = get_candles()
+
             direction, score = calculate_signal(candles)
 
             if direction in ("UP", "DOWN"):
@@ -296,36 +317,46 @@ def main():
                     }
 
                     history["predictions"].append(prediction)
-                    changed = True
 
                     print(
                         f"Recorded {direction} for {slug}; "
                         f"score={score}"
                     )
+
                 else:
                     print(f"Market already closed: {slug}")
+
             else:
-                print(f"Signal is WAIT for {slug}; not recording.")
+                print(
+                    f"Signal is WAIT for {slug}; "
+                    "not recording a prediction."
+                )
 
         except Exception as error:
-            print(f"Could not record current market: {error}")
+            print(
+                f"Could not record current market: {error}"
+            )
 
     else:
-        print(f"Already recorded this market: {slug}")
+        print(
+            f"Already recorded this market: {slug}"
+        )
 
-if changed or not os.path.exists(HISTORY_FILE):
+    # Always save the JSON file, even when the signal is WAIT.
     save_history(history)
+
     print("Accuracy history saved.")
-else:
-    print("No accuracy history changes.")
 
     total = len(history["predictions"])
+
     settled = [
         item for item in history["predictions"]
         if item.get("correct") is not None
     ]
+
     correct = sum(
-        1 for item in settled if item.get("correct") is True
+        1 for item in settled
+        if item.get("correct") is True
     )
 
     accuracy = (
@@ -334,8 +365,10 @@ else:
     )
 
     print(
-        f"Total: {total} | Settled: {len(settled)} | "
-        f"Correct: {correct} | Accuracy: {accuracy}%"
+        f"Total: {total} | "
+        f"Settled: {len(settled)} | "
+        f"Correct: {correct} | "
+        f"Accuracy: {accuracy}%"
     )
 
 
