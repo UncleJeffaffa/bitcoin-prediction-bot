@@ -86,6 +86,11 @@ a{color:#9dc8ff}
 <div id="signal" class="signal amber">WAIT</div>
 <div id="score" class="hint">Waiting for candles</div>
 <div class="bar"><i id="bar"></i></div>
+<div class="stats">
+<div class="mini"><span class="label">Signal strength</span><strong id="strength">—</strong></div>
+<div class="mini"><span class="label">Signal trend</span><strong id="signalTrend">—</strong></div>
+</div>
+<p class="hint" id="trendNote">Waiting for enough candle history to assess signal trend.</p>
 <p class="hint" id="why">No signal calculated yet.</p>
 <div class="stats">
 <div class="mini"><span class="label">EMA 9 / 21</span><strong id="emas">—</strong></div>
@@ -780,7 +785,23 @@ function rsi(values,period=14) {
   }
   return losses===0 ? 100 : 100-100/(1+gains/losses);
 }
-
+function scoreForCloses(closes) {
+  if(closes.length<25) return null;
+  const e9=ema(closes.slice(-30),9);
+  const e21=ema(closes.slice(-40),21);
+  const r=rsi(closes);
+  const momentum=(closes.at(-1)/closes.at(-16)-1)*100;
+  const green=closes.at(-1)>closes.at(-2);
+  let score=0;
+  if(e9>e21) score++;
+  else score--;
+  if(momentum>.025) score++;
+  else if(momentum<-.025) score--;
+  if(r>55) score++;
+  else if(r<45) score--;
+  score+=green?.25:-.25;
+  return score;
+}
 function drawChart() {
   const canvas=$('chart'),ctx=canvas.getContext('2d');
   const w=canvas.width,h=canvas.height;
@@ -849,6 +870,35 @@ function calculateSignal() {
   $('signal').className='signal '+(direction==='UP'?'green':direction==='DOWN'?'red':'amber');
   $('score').textContent=(score>0?'+':'')+score.toFixed(2)+' directional score';
   $('bar').style.width=Math.min(100,Math.abs(score)/3.25*100)+'%';
+    const strength=Math.abs(score)<1.5?'WEAK':Math.abs(score)<2.5?'MODERATE':'STRONG';
+  $('strength').textContent=direction==='WAIT'?'—':strength;
+
+  const recentScores=[];
+  for(let i=Math.max(24,closes.length-4);i<closes.length;i++) {
+    const historicalScore=scoreForCloses(closes.slice(0,i+1));
+    if(historicalScore!==null) recentScores.push(historicalScore);
+  }
+  const alignedNow=direction==='UP'?score:direction==='DOWN'?-score:0;
+  const alignedPrior=recentScores.length
+    ? (direction==='UP'?recentScores[0]:direction==='DOWN'?-recentScores[0]:0)
+    : alignedNow;
+  let trend='STEADY';
+  let trendNote='Directional score has been relatively steady over the latest candles.';
+  if(direction==='WAIT') {
+    trend='NO CLEAR TREND';
+    trendNote='The indicators are mixed; there is no confirmed directional signal.';
+  } else if(recentScores.length<2) {
+    trend='BUILDING HISTORY';
+    trendNote='Waiting for more one-minute candles to compare signal strength.';
+  } else if(alignedNow<=alignedPrior-0.5) {
+    trend='WEAKENING';
+    trendNote='The '+direction+' score has weakened over the latest one-minute candles. Be alert for a possible signal change.';
+  } else if(alignedNow>=alignedPrior+0.5) {
+    trend='STRENGTHENING';
+    trendNote='The '+direction+' score has strengthened over the latest one-minute candles.';
+  }
+  $('signalTrend').textContent=trend;
+  $('trendNote').textContent=trendNote;
   $('why').textContent=why.join(' · ')+(direction==='WAIT'?' · Mixed readings.':' · Directional lean only.');
   $('emas').textContent=fmt(e9)+' / '+fmt(e21);
   $('rsi').textContent=r.toFixed(1);
