@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -37,6 +36,11 @@ a{color:#9dc8ff}
 .advisor-note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:10px}
 @media(max-width:700px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:span 2}}
 @media(max-width:390px){.grid{grid-template-columns:1fr}.wide{grid-column:span 1}}
+
+.trade-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.trade-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.trade-fee{width:110px;max-width:100%;background:#0d1829;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}
+@media(max-width:390px){.trade-stats{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -142,155 +146,46 @@ a{color:#9dc8ff}
 <div class="row" style="margin-top:12px;justify-content:flex-start">
 <button id="exportAccuracy">Export accuracy history</button>
 <button id="importAccuracy">Import accuracy history</button>
-<input id="accuracyImportFile" type="file" accept=".json,application/json" hidden>
+<input id="accuracyImportFile" type="file" accept=".json,.csv" hidden>
 </div>
-<div class="hint" id="accuracyTransferStatus" style="margin-top:8px">Export your Safari history first, then import that file from the Home Screen dashboard.</div>
+<div class="hint" id="accuracyStatus" style="margin-top:8px">Accuracy history loads automatically when available.</div>
+</section>
+
+<section class="card wide" id="tradeRecorderCard">
+<div class="label">Trade quality recorder · automatic paper tracking</div>
+<div class="trade-stats"><div class="mini"><span class="label">All UP/DOWN snapshots</span><strong id="tradeAllCount">0</strong></div><div class="mini"><span class="label">GOOD ENTRY snapshots</span><strong id="tradeGoodCount">0</strong></div><div class="mini"><span class="label">Settled paper P/L</span><strong id="tradeNetPnl">—</strong></div></div>
+<div class="stats"><div class="mini"><span class="label">All signals · win rate</span><strong id="tradeAllWin">—</strong><span class="hint" id="tradeAllDetail">0 settled · 0 pending</span></div><div class="mini"><span class="label">Good entry · win rate</span><strong id="tradeGoodWin">—</strong><span class="hint" id="tradeGoodDetail">0 settled · 0 pending</span></div></div>
+<div class="trade-actions"><label class="hint">Estimated fee per side (%) <input class="trade-fee" id="tradeFeePct" type="number" min="0" max="10" step="0.01" value="0"></label><button id="tradeExport">Export trade log CSV</button></div>
+<div class="hint" id="tradeRecorderStatus" style="margin-top:10px">Records one snapshot per market, side, category, and minute. No orders are placed. Fee starts at 0%; change it to match your actual fee.</div>
+<div class="hint" style="margin-top:8px">Paper P/L assumes buying one contract at the recorded ask and holding to settlement. It excludes slippage and assumes the recorded fee percentage applies to both entry and payout. Historical records keep the fee assumption saved at capture time.</div>
 </section>
 
 <section class="card wide">
 <div class="row">
 <div>
 <div class="label">Paper snapshots</div>
-<div class="medium" id="saved">0</div>
+<div class="hint">Record and compare directional signals.</div>
 </div>
 <div class="row">
-<button id="save" disabled>Save snapshot</button>
+<button id="save">Save snapshot</button>
 <button id="export">Export CSV</button>
 </div>
 </div>
-<div class="hint">Saved locally in this browser only. No bets are placed.</div>
+<div class="hint" id="saved">0</div>
+<div class="hint" id="notes">Waiting for live data…</div>
 </section>
 
 <section class="card wide">
+<div class="label">Refresh controls</div>
 <div class="row">
-<div>
-<div class="label">Feed status</div>
-<div class="status" id="status">Starting dashboard…</div>
-</div>
 <button id="refresh">Refresh now</button>
+<span class="hint" id="status">Starting…</span>
 </div>
-<div class="hint" id="notes" style="margin-top:10px">JavaScript starting…</div>
 </section>
 </div>
-
-<p class="hint" style="margin-top:14px">
-Settlement warning: Polymarket crypto 15-minute markets may resolve using a Chainlink 60-second TWAP, not a Coinbase spot tick. Coinbase candles are technical context only. Verify each market's published rules. This dashboard does not establish profitability.
-</p>
 </main>
 
-<script>
-'use strict';
-
-const $ = id => document.getElementById(id);
-const CANDLES_URL = 'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60';
-const GAMMA_SLUG_URL = 'https://gamma-api.polymarket.com/markets/slug/';
-const BOOK_URL = 'https://clob.polymarket.com/book?token_id=';
-
-let candlesData = [];
-let market = null;
-let signalData = null;
-let busy = false;
-let orderBookData = {upAsk:null,downAsk:null,updatedAt:0};
-
-const fmt = n => Number.isFinite(Number(n))
-  ? '$' + Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
-  : '—';
-
-const cents = n => Number.isFinite(Number(n))
-  ? (100*Number(n)).toFixed(1)+'¢'
-  : '—';
-
-function setStatus(message) {
-  $('status').textContent = message + ' · ' + new Date().toLocaleTimeString();
-}
-
-async function fetchJSON(url, timeoutMs=10000) {
-  const controller = new AbortController();
-  const timer = setTimeout(()=>controller.abort(),timeoutMs);
-  try {
-    const response = await fetch(url,{
-      cache:'no-store',
-      signal:controller.signal,
-      headers:{'Accept':'application/json'}
-    });
-    if(!response.ok) throw new Error('HTTP '+response.status+' from '+new URL(url).hostname);
-    return await response.json();
-  } catch(error) {
-    if(error.name==='AbortError') throw new Error('Request timed out: '+url);
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function parseArray(value) {
-  if(Array.isArray(value)) return value;
-  try { return JSON.parse(value || '[]'); }
-  catch(_) { return []; }
-}
-
-function currentWindowStart() {
-  return Math.floor(Date.now()/900000)*900;
-}
-
-function marketEndTime(m) {
-  const fromSlug = Number(String(m.slug||'').match(/btc-updown-15m-(\d+)/)?.[1]);
-  if(Number.isFinite(fromSlug) && fromSlug>0) return (fromSlug+900)*1000;
-  return Date.parse(m.endDate || m.end_date_iso || '') || 0;
-}
-
-function marketStartTime(m) {
-  const fromSlug = Number(String(m.slug||'').match(/btc-updown-15m-(\d+)/)?.[1]);
-  if(Number.isFinite(fromSlug) && fromSlug>0) return fromSlug*1000;
-  return Date.parse(m.startDate || m.start_date_iso || '') || 0;
-}
-
-function getTokens(m) {
-  const outcomes = parseArray(m.outcomes);
-  const tokens = parseArray(m.clobTokenIds || m.clob_token_ids || m.tokens);
-  let up=null, down=null;
-
-  outcomes.forEach((name,i)=>{
-    const label=String(name).toLowerCase();
-    const item=tokens[i];
-    const id=typeof item==='string' ? item : item?.token_id || item?.tokenId;
-    if(label==='up' || label==='yes') up=id;
-    if(label==='down' || label==='no') down=id;
-  });
-
-  if(!up && tokens.length>=2) {
-    up=typeof tokens[0]==='string' ? tokens[0] : tokens[0]?.token_id || tokens[0]?.tokenId;
-    down=typeof tokens[1]==='string' ? tokens[1] : tokens[1]?.token_id || tokens[1]?.tokenId;
-  }
-  return {up,down};
-}
-
-function readEventMetadata(value) {
-  if(!value) return null;
-  if(typeof value === 'string') {
-    try { value = JSON.parse(value); } catch(_) { return null; }
-  }
-  return value && typeof value === 'object' ? value : null;
-}
-
-async function loadEventMetadata(slug, marketData) {
-  const embedded = readEventMetadata(marketData.eventMetadata);
-  if(embedded && embedded.priceToBeat != null) return embedded;
-
-  const nested = Array.isArray(marketData.events)
-    ? marketData.events.map(event => readEventMetadata(event.eventMetadata)).find(meta => meta && meta.priceToBeat != null)
-    : null;
-  if(nested) return nested;
-
-  const urls = [
-    'https://gamma-api.polymarket.com/events?slug=' + encodeURIComponent(slug),
-    'https://gamma-api.polymarket.com/events/slug/' + encodeURIComponent(slug)
-  ];
-
-  for(const url of urls) {
-    try {
-      const result = await fetchJSON(url);
-      const events = Array.isArray(result) ? result : [result];
+<script> ) ? result : [result];
       const event = events.find(item => item && item.slug === slug) || events.find(Boolean);
       const metadata = readEventMetadata(event && event.eventMetadata);
       if(metadata && metadata.priceToBeat != null) return metadata;
@@ -393,7 +288,7 @@ function saveAccuracyPicks(picks) {
 
 async function refreshSharedAccuracy(force=false) {
   const now = Date.now();
-  if(!force && now-lastSharedAccuracyFetch < 60000) return;
+  if(!for ce && now-lastSharedAccuracyFetch < 60000) return;
   lastSharedAccuracyFetch = now;
   try {
     const response = await fetch(SHARED_ACCURACY_URL+'?t='+now,{
@@ -483,7 +378,7 @@ function renderAccuracy() {
     .slice(0,20);
   const recentCorrect = recent.filter(p => p.correct).length;
 
-  $('accuracy').textContent = settled.length
+  $('accuracy').textC ontent = settled.length
     ? (100*correct/settled.length).toFixed(1)+'%'
     : '—';
   $('recentAccuracy').textContent = recent.length
@@ -697,8 +592,7 @@ async function loadMarket() {
     $('dnbid').textContent='Bid —';
     orderBookData={upAsk:null,downAsk:null,updatedAt:0};
     $('spread').textContent=errors.length
-      ? 'Market lookup failed: '+errors[errors.length-1]
-      : 'No active market returned for the current window.';
+      ? 'Market lookup failed: '+errors[errors.length-1]   : 'No active market returned for the current window.';
     renderEntryAdvisor();
     return;
   }
@@ -759,6 +653,8 @@ async function loadBooks() {
   $('spread').textContent=ua&&ub&&da&&db
     ? 'UP spread '+(100*(ua.price-ub.price)).toFixed(1)+'¢ · DOWN spread '+(100*(da.price-db.price)).toFixed(1)+'¢'
     : 'Market found, but one or both order books are unavailable.';
+  window.tradeUpBid=ub?ub.price:null;
+  window.tradeDownBid=db?db.price:null;
 
   renderEntryAdvisor();
 }
@@ -900,7 +796,7 @@ function saveSnapshot() {
     score:signalData.score,
     price_to_beat:findPriceToBeat(market,market.eventMetadata),
     up_ask:orderBookData.upAsk,
-    down_ask:orderBookData.downAsk
+    down_ask: orderBookData.downAsk
   });
   try {
     localStorage.setItem('pm15_picks',JSON.stringify(picks));
@@ -925,6 +821,65 @@ function exportCSV() {
   URL.revokeObjectURL(url);
 }
 
+/* TRADE QUALITY RECORDER — local browser paper log */
+const TRADE_LOG_KEY='pm15_trade_quality_log_v1';
+function getTradeRecords(){try{const x=JSON.parse(localStorage.getItem(TRADE_LOG_KEY)||'[]');return Array.isArray(x)?x:[]}catch(_){return[]}}
+function saveTradeRecords(rows){localStorage.setItem(TRADE_LOG_KEY,JSON.stringify(rows.slice(-5000)))}
+function currentTradeFee(){const n=Number($('tradeFeePct')?.value);return Number.isFinite(n)?Math.max(0,Math.min(10,n))/100:0}
+function captureTradeOpportunity(){
+  if(!market?.slug||!market.tokens||!signalData||!['UP','DOWN'].includes(signalData.direction))return;
+  const side=signalData.direction,ask=side==='UP'?orderBookData.upAsk:orderBookData.downAsk;
+  const bid=side==='UP'?window.tradeUpBid:window.tradeDownBid;
+  const tokenId=side==='UP'?market.tokens.up:market.tokens.down;
+  if(!Number.isFinite(ask)||ask<=0||ask>=1||!tokenId)return;
+  const status=$('entryStatus')?.textContent||'WAIT — NO ENTRY';
+  const category=status==='GOOD ENTRY PRICE'?'GOOD_ENTRY':'ALL_OTHER_SIGNAL';
+  const now=Date.now(),minute=Math.floor(now/60000),rows=getTradeRecords();
+  const key=[market.slug,side,category,minute].join('|');
+  if(rows.some(x=>x.capture_key===key))return;
+  const remaining=Math.max(0,marketEndTime(market)-now),fee=currentTradeFee();
+  rows.push({capture_key:key,captured_at:new Date(now).toISOString(),market_slug:market.slug,market:market.question||market.slug,side,category,advisor_status:status,token_id:tokenId,entry_ask:ask,best_bid:Number.isFinite(bid)?bid:null,spread:Number.isFinite(bid)?ask-bid:null,score:signalData.score,btc_price:candlesData.at(-1)?.close??null,seconds_remaining:Math.round(remaining/1000),fee_rate:fee,settled:false,winner:null,correct:null,pnl_per_contract:null});
+  try{saveTradeRecords(rows);renderTradeRecorder();$('tradeRecorderStatus').textContent='Recording automatically · last snapshot '+new Date(now).toLocaleTimeString();}
+  catch(e){$('tradeRecorderStatus').textContent='Could not save trade log in this browser: '+e.message;}
+}
+function tradeStats(rows){
+  const settled=rows.filter(x=>x.settled),wins=settled.filter(x=>x.correct===true).length;
+  const pnl=settled.reduce((s,x)=>s+(Number(x.pnl_per_contract)||0),0);
+  return{settled:settled.length,pending:rows.length-settled.length,wins,rate:settled.length?100*wins/settled.length:null,pnl};
+}
+function renderTradeRecorder(){
+  if(!$('tradeAllCount'))return;
+  const rows=getTradeRecords(),good=rows.filter(x=>x.category==='GOOD_ENTRY'),a=tradeStats(rows),g=tradeStats(good);
+  $('tradeAllCount').textContent=String(rows.length);$('tradeGoodCount').textContent=String(good.length);
+  $('tradeNetPnl').textContent=a.settled?((a.pnl>=0?'+':'')+'$'+a.pnl.toFixed(3)):'—';
+  $('tradeAllWin').textContent=a.rate===null?'—':a.rate.toFixed(1)+'%';
+  $('tradeAllDetail').textContent=a.settled+' settled · '+a.pending+' pending · P/L $'+a.pnl.toFixed(3);
+  $('tradeGoodWin').textContent=g.rate===null?'—':g.rate.toFixed(1)+'%';
+  $('tradeGoodDetail').textContent=g.settled+' settled · '+g.pending+' pending · P/L $'+g.pnl.toFixed(3);
+}
+async function gradeTradeRecords(){
+  const rows=getTradeRecords();if(!rows.length)return;let changed=false;const now=Date.now();
+  const slugs=[...new Set(rows.filter(x=>!x.settled&&now>Date.parse(x.captured_at)+(Number(x.seconds_remaining||0)*1000)+10000).map(x=>x.market_slug))];
+  for(const slug of slugs){try{
+    const m=await lookupSlug(slug);if(!m||m.closed!==true)continue;
+    const outcomes=parseArray(m.outcomes).map(x=>String(x).toLowerCase()),prices=parseArray(m.outcomePrices||m.outcome_prices).map(Number);
+    if(!outcomes.length||outcomes.length!==prices.length)continue;
+    let winner=null;for(let i=0;i<outcomes.length;i++){if(prices[i]>=0.99){if(outcomes[i]==='up'||outcomes[i].startsWith('up '))winner='UP';else if(outcomes[i]==='down'||outcomes[i].startsWith('down '))winner='DOWN';}}
+    if(!winner)continue;
+    for(const row of rows){if(row.market_slug!==slug||row.settled)continue;const payout=row.side===winner?1:0,fee=Number(row.fee_rate)||0;row.winner=winner;row.correct=row.side===winner;row.pnl_per_contract=payout*(1-fee)-Number(row.entry_ask)*(1+fee);row.settled=true;row.settled_at=new Date().toISOString();changed=true;}
+  }catch(_){}}
+  if(changed){try{saveTradeRecords(rows);}catch(e){$('tradeRecorderStatus').textContent='Could not save graded trade results: '+e.message;}}
+  renderTradeRecorder();
+}
+function exportTradeLog(){
+  const rows=getTradeRecords();if(!rows.length){$('tradeRecorderStatus').textContent='No trade snapshots recorded yet.';return;}
+  const keys=Object.keys(rows[0]),csv=[keys.join(','),...rows.map(row=>keys.map(k=>'"'+String(row[k]??'').replace(/"/g,'""')+'"').join(','))].join('\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='polymarket_btc15_trade_quality.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+$('tradeExport').addEventListener('click',exportTradeLog);
+$('tradeFeePct').addEventListener('change',()=>{$('tradeRecorderStatus').textContent='New snapshots will use '+(currentTradeFee()*100).toFixed(2)+'% estimated fee per side. Existing records are unchanged.';});
+/* END TRADE QUALITY RECORDER */
+
 async function refresh() {
   if(busy) return;
   busy=true;
@@ -935,6 +890,8 @@ async function refresh() {
   const results=await Promise.allSettled([loadCandles(),loadMarket()]);
   await refreshSharedAccuracy();
   await gradeAccuracyPredictions();
+  captureTradeOpportunity();
+  await gradeTradeRecords();
 
   const candleOK=results[0].status==='fulfilled';
   const marketOK=results[1].status==='fulfilled';
@@ -948,7 +905,7 @@ async function refresh() {
     setStatus('Refresh complete');
   } else if(candleOK||marketOK) {
     $('conn').textContent='PARTIAL';
-    $('notes').textContent=errors.join(' · ');
+    $('notes').textContent= textContent=errors.join(' · ');
     setStatus('One feed unavailable');
   } else {
     $('conn').textContent='OFFLINE';
@@ -972,6 +929,7 @@ $('save').addEventListener('click',saveSnapshot);
 $('export').addEventListener('click',exportCSV);
 $('saved').textContent=getPicks().length;
 renderAccuracy();
+renderTradeRecorder();
 refreshSharedAccuracy(true);
 $('conn').textContent='JAVASCRIPT RUNNING';
 $('notes').textContent='JavaScript started; connecting to live feeds…';
