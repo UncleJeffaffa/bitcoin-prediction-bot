@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>BTC 15m Order Flow Desk</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#142139;--line:#2b3c58;--muted:#9aabc5;--text:#eef4ff;--green:#42d392;--red:#ff747d;--amber:#f4c66a}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1000px;margin:auto}h1{font-size:23px;margin:4px 0}h2{font-size:16px;margin:0 0 12px}
+.sub,.muted{color:var(--muted);font-size:13px}.top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.metric{background:#0e192b;border:1px solid var(--line);border-radius:9px;padding:12px;min-width:0}
+.metric .label{color:var(--muted);font-size:12px}.metric .value{font-size:21px;font-weight:700;margin-top:5px;overflow-wrap:anywhere}
+.green{color:var(--green)}.red{color:var(--red)}.amber{color:var(--amber)}
+button{background:#263c5c;color:var(--text);border:1px solid #486080;border-radius:8px;padding:9px 13px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:right;padding:7px 5px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}
+.bars{display:flex;height:12px;border-radius:8px;overflow:hidden;background:#26344b;margin:9px 0}.buybar{background:var(--green)}.sellbar{background:var(--red)}
+.status{font-size:12px;color:var(--muted)}.notice{font-size:12px;line-height:1.5;color:var(--muted)}
+a{color:#9bc4ff}.wide{grid-column:1/-1}
+@media(max-width:620px){body{padding:11px}.grid{grid-template-columns:1fr 1fr}.metric .value{font-size:18px}table{font-size:12px}}
+</style>
+</head>
+<body><main>
+<div class="top"><div><h1>BTC Spot Order Flow</h1><div class="sub">Coinbase BTC-USD · live public market data</div></div><button id="refresh">Refresh now</button></div>
+<div class="grid">
+ <div class="metric"><div class="label">BTC spot price</div><div class="value" id="price">Loading…</div><div class="status" id="updated">Waiting for data</div></div>
+ <div class="metric"><div class="label">Order-book imbalance · top 10 levels</div><div class="value" id="imbalance">—</div><div class="status" id="depth">Bid / ask depth: —</div></div>
+ <div class="metric"><div class="label">Recent taker trade flow</div><div class="value" id="flow">—</div><div class="status" id="tradevol">Last 100 trades</div></div>
+ <div class="metric"><div class="label">Combined read</div><div class="value amber" id="read">WAITING</div><div class="status" id="reason">Waiting for both feeds</div></div>
+</div>
+<section class="panel"><h2>Buy vs. sell pressure</h2><div class="bars"><div class="buybar" id="buybar" style="width:50%"></div><div class="sellbar" id="sellbar" style="width:50%"></div></div><div class="grid"><div class="status green" id="buyshare">Buy-side: —</div><div class="status red" id="sellshare" style="text-align:right">Sell-side: —</div></div></section>
+<section class="panel"><h2>Top-of-book depth · first 10 price levels</h2><div class="grid"><div><div class="green" style="font-weight:700;margin-bottom:6px">Bids</div><table><thead><tr><th>Price</th><th>BTC</th><th>USD</th></tr></thead><tbody id="bids"><tr><td colspan="3">Loading…</td></tr></tbody></table></div><div><div class="red" style="font-weight:700;margin-bottom:6px">Asks</div><table><thead><tr><th>Price</th><th>BTC</th><th>USD</th></tr></thead><tbody id="asks"><tr><td colspan="3">Loading…</td></tr></tbody></table></div></div></section>
+<section class="panel"><h2>Signal validation tracker</h2>
+<p class="notice">A snapshot is saved locally in this browser once per minute. After 1, 5, and 15 minutes, the tracker compares the BTC price with the saved entry price. Only BUYING PRESSURE and SELLING PRESSURE readings count as directional signals. WAIT readings are logged but excluded from directional accuracy.</p>
+<div class="grid" id="stats">
+ <div class="metric"><div class="label">1-minute directional accuracy</div><div class="value" id="acc1">—</div><div class="status" id="count1">0 evaluated</div></div>
+ <div class="metric"><div class="label">5-minute directional accuracy</div><div class="value" id="acc5">—</div><div class="status" id="count5">0 evaluated</div></div>
+ <div class="metric"><div class="label">15-minute directional accuracy</div><div class="value" id="acc15">—</div><div class="status" id="count15">0 evaluated</div></div>
+ <div class="metric"><div class="label">Saved snapshots</div><div class="value" id="savedCount">0</div><div class="status">Stored in this browser only</div></div>
+</div>
+<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:12px"><button id="export">Download tracking CSV</button><button id="clear">Clear tracking data</button></div>
+<p class="notice" id="trackerStatus">Tracker is initializing…</p>
+</section>
+<section class="panel"><h2>How to use this reading</h2><p class="notice">A positive book imbalance means more displayed bid depth than ask depth in the first 10 levels. Positive taker flow means recent market-buy volume exceeded market-sell volume. Both are snapshots of Coinbase spot activity, not a forecast and not Polymarket's settlement feed. Liquidity can be cancelled, trades can reverse, and conditions can change quickly. Treat this as supporting context only; do not enter a trade from this panel alone.</p><p class="notice">This page does not place orders, connect to your wallet, or guarantee profitable signals. It refreshes automatically every 5 seconds.</p><p class="notice"><a href="./polymarket.html">Open your existing Polymarket dashboard</a></p></section>
+<div class="status" id="error"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const TRACK_KEY="btcOrderFlowSnapshotsV1";
+const TRACK_INTERVAL=60000;
+const HORIZONS=[1,5,15];
+let lastSavedAt=0;
+function loadSnapshots(){try{return JSON.parse(localStorage.getItem(TRACK_KEY)||"[]")}catch{return []}}
+function saveSnapshots(a){localStorage.setItem(TRACK_KEY,JSON.stringify(a))}
+function recordSnapshot(price,bookImb,flowImb,signal){
+ const now=Date.now();
+ if(now-lastSavedAt<TRACK_INTERVAL)return;
+ const a=loadSnapshots();
+ a.push({timestamp:now,iso:new Date(now).toISOString(),price,bookImb,flowImb,signal,results:{}});
+ while(a.length>2500)a.shift();
+ saveSnapshots(a);lastSavedAt=now;
+}
+function evaluateSnapshots(currentPrice){
+ const a=loadSnapshots(),now=Date.now();
+ for(const s of a){
+  for(const m of HORIZONS){
+   if(s.results[m]||now<s.timestamp+m*60000)continue;
+   if(s.signal==="BUYING PRESSURE"||s.signal==="SELLING PRESSURE"){
+    const direction=currentPrice>s.price?"UP":currentPrice<s.price?"DOWN":"FLAT";
+    s.results[m]={evaluatedAt:now,price:currentPrice,direction,correct:direction===(s.signal==="BUYING PRESSURE"?"UP":"DOWN")};
+   }else{s.results[m]={evaluatedAt:now,price:currentPrice,direction:"N/A",correct:null};}
+  }
+ }
+ saveSnapshots(a);renderTracker(a);
+}
+function renderTracker(a=loadSnapshots()){
+ $("savedCount").textContent=a.length;
+ for(const m of HORIZONS){
+  const rows=a.filter(s=>s.results[m]&&s.results[m].correct!==null);
+  const wins=rows.filter(s=>s.results[m].correct).length;
+  $( "acc"+m).textContent=rows.length?(wins/rows.length*100).toFixed(1)+"%":"—";
+  $("count"+m).textContent=wins+" correct / "+(rows.length-wins)+" incorrect · "+rows.length+" evaluated";
+ }
+ $("trackerStatus").textContent="Local browser log · "+a.filter(s=>s.signal!=="MIXED / WAIT").length+" directional signals recorded. Keep this page open for live evaluation; data does not sync between devices.";
+}
+function exportTracking(){
+ const a=loadSnapshots(),head=["timestamp","btc_price","book_imbalance_pct","taker_flow_pct","signal"];
+ for(const m of HORIZONS)head.push(m+"m_price",m+"m_direction",m+"m_correct");
+ const lines=[head.join(",")];
+ for(const s of a){const row=[s.iso,s.price,s.bookImb*100,s.flowImb*100,s.signal];for(const m of HORIZONS){const r=s.results[m]||{};row.push(r.price??"",r.direction??"",r.correct===undefined?"":r.correct)}lines.push(row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(","))}
+ const blob=new Blob([lines.join("\\n")],{type:"text/csv"});
+ const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="btc_orderflow_tracking.csv";link.click();URL.revokeObjectURL(url);
+}
+const fmt=(n,d=2)=>Number(n).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+const money=n=>"$"+fmt(n,2);
+async function getJSON(url){
+ const r=await fetch(url,{cache:"no-store"});
+ if(!r.ok) throw new Error("HTTP "+r.status+" from "+url);
+ return r.json();
+}
+function rows(levels){
+ return levels.slice(0,10).map(x=>`<tr><td>${money(x[0])}</td><td>${fmt(x[1],4)}</td><td>${money(x[0]*x[1])}</td></tr>`).join("")||'<tr><td colspan="3">No levels</td></tr>';
+}
+async function refresh(){
+ $("error").textContent="";
+ try{
+  const [book,trades,ticker]=await Promise.all([
+   getJSON("https://api.exchange.coinbase.com/products/BTC-USD/book?level=2"),
+   getJSON("https://api.exchange.coinbase.com/products/BTC-USD/trades"),
+   getJSON("https://api.exchange.coinbase.com/products/BTC-USD/ticker")
+  ]);
+  const bids=book.bids||[], asks=book.asks||[];
+  const bidUsd=bids.slice(0,10).reduce((s,x)=>s+Number(x[0])*Number(x[1]),0);
+  const askUsd=asks.slice(0,10).reduce((s,x)=>s+Number(x[0])*Number(x[1]),0);
+  const bookImb=(bidUsd+askUsd)?(bidUsd-askUsd)/(bidUsd+askUsd):0;
+  let buy=0,sell=0;
+  for(const t of trades||[]){
+   const usd=Number(t.price)*Number(t.size);
+   // Coinbase 'side' is the maker side; taker/aggressor is the opposite side.
+   if(t.side==="sell") buy+=usd; else if(t.side==="buy") sell+=usd;
+  }
+  const total=buy+sell, flowImb=total?(buy-sell)/total:0;
+  const bidPct=total?buy/total*100:50;
+  $("price").textContent=money(ticker.price);
+  $("updated").textContent="Updated "+new Date().toLocaleTimeString();
+  $("imbalance").textContent=(bookImb>=0?"+":"")+fmt(bookImb*100,1)+"%";
+  $("imbalance").className="value "+(bookImb>0.08?"green":bookImb<-.08?"red":"amber");
+  $("depth").textContent="Bids "+money(bidUsd)+" · Asks "+money(askUsd);
+  $("flow").textContent=(flowImb>=0?"+":"")+fmt(flowImb*100,1)+"%";
+  $("flow").className="value "+(flowImb>0.08?"green":flowImb<-.08?"red":"amber");
+  $("tradevol").textContent="Buy "+money(buy)+" · Sell "+money(sell)+" (100 recent trades)";
+  $("buybar").style.width=bidPct+"%"; $("sellbar").style.width=(100-bidPct)+"%";
+  $("buyshare").textContent="Taker buys: "+fmt(bidPct,1)+"%";
+  $("sellshare").textContent="Taker sells: "+fmt(100-bidPct,1)+"%";
+  $("bids").innerHTML=rows(bids); $("asks").innerHTML=rows(asks);
+  const aligned=Math.sign(bookImb)===Math.sign(flowImb)&&Math.abs(bookImb)>=.08&&Math.abs(flowImb)>=.08;
+  let signal="MIXED / WAIT";
+  if(aligned&&bookImb>0){signal="BUYING PRESSURE";$("read").textContent="BUYING PRESSURE";$("read").className="value green";$("reason").textContent="Bid depth and recent taker flow both lean upward."}
+  else if(aligned&&bookImb<0){signal="SELLING PRESSURE";$("read").textContent="SELLING PRESSURE";$("read").className="value red";$("reason").textContent="Ask depth and recent taker flow both lean downward."}
+  else{$("read").textContent="MIXED / WAIT";$("read").className="value amber";$("reason").textContent="Signals are weak or disagree. No directional conclusion."}
+  recordSnapshot(Number(ticker.price),bookImb,flowImb,signal);evaluateSnapshots(Number(ticker.price));
+ }catch(e){$("error").textContent="Feed error: "+e.message+" · Check connection and tap Refresh now."}
+}
+$("refresh").addEventListener("click",refresh);
+$("export").addEventListener("click",exportTracking);
+$("clear").addEventListener("click",()=>{if(confirm("Delete all locally saved BTC order-flow tracking data?")){localStorage.removeItem(TRACK_KEY);lastSavedAt=0;renderTracker([])}});
+renderTracker();
+refresh();setInterval(refresh,5000);
+</script></body></html>
