@@ -31,6 +31,12 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
  <div class="metric"><div class="label">Recent taker trade flow</div><div class="value" id="flow">—</div><div class="status" id="tradevol">Last 100 trades</div></div>
  <div class="metric"><div class="label">Combined read</div><div class="value amber" id="read">WAITING</div><div class="status" id="reason">Waiting for both feeds</div></div>
 </div>
+<section class="panel">
+<h2>Signal strength &amp; agreement</h2>
+<div class="grid">
+ <div class="metric"><div class="label">Signal strength</div><div class="value" id="strength">—</div><div class="status" id="strengthLevel">Waiting for data</div></div>
+ <div class="metric"><div class="label">Signal agreement</div><div class="value" id="agreement">—</div><div class="status" id="agreementDetail">Waiting for data</div></div>
+</div>
 <section class="panel"><h2>Buy vs. sell pressure</h2><div class="bars"><div class="buybar" id="buybar" style="width:50%"></div><div class="sellbar" id="sellbar" style="width:50%"></div></div><div class="grid"><div class="status green" id="buyshare">Buy-side: —</div><div class="status red" id="sellshare" style="text-align:right">Sell-side: —</div></div></section>
 <section class="panel"><h2>Top-of-book depth · first 10 price levels</h2><div class="grid"><div><div class="green" style="font-weight:700;margin-bottom:6px">Bids</div><table><thead><tr><th>Price</th><th>BTC</th><th>USD</th></tr></thead><tbody id="bids"><tr><td colspan="3">Loading…</td></tr></tbody></table></div><div><div class="red" style="font-weight:700;margin-bottom:6px">Asks</div><table><thead><tr><th>Price</th><th>BTC</th><th>USD</th></tr></thead><tbody id="asks"><tr><td colspan="3">Loading…</td></tr></tbody></table></div></div></section>
 <section class="panel"><h2>Signal validation tracker</h2>
@@ -136,11 +142,36 @@ async function refresh(){
   $("buyshare").textContent="Taker buys: "+fmt(bidPct,1)+"%";
   $("sellshare").textContent="Taker sells: "+fmt(100-bidPct,1)+"%";
   $("bids").innerHTML=rows(bids); $("asks").innerHTML=rows(asks);
-  const aligned=Math.sign(bookImb)===Math.sign(flowImb)&&Math.abs(bookImb)>=.08&&Math.abs(flowImb)>=.08;
+  const agreement=Math.sign(bookImb)!==0&&Math.sign(bookImb)===Math.sign(flowImb);
+  const strength=Math.round((
+   Math.min(Math.abs(bookImb)/.25,1)+
+   Math.min(Math.abs(flowImb)/.25,1)
+  )*50);
+  const aligned=agreement&&Math.abs(bookImb)>=.08&&Math.abs(flowImb)>=.08;
+
+  $("strength").textContent=strength+"/100";
+  $("strengthLevel").textContent=strength>=80?"Very strong":strength>=60?"Strong":strength>=35?"Moderate":"Weak";
+  $("agreement").textContent=agreement?"AGREE":"DISAGREE";
+  $("agreementDetail").textContent=agreement?"Order book and taker flow point the same way.":"Order book and taker flow do not agree.";
+
   let signal="MIXED / WAIT";
-  if(aligned&&bookImb>0){signal="BUYING PRESSURE";$("read").textContent="BUYING PRESSURE";$("read").className="value green";$("reason").textContent="Bid depth and recent taker flow both lean upward."}
-  else if(aligned&&bookImb<0){signal="SELLING PRESSURE";$("read").textContent="SELLING PRESSURE";$("read").className="value red";$("reason").textContent="Ask depth and recent taker flow both lean downward."}
-  else{$("read").textContent="MIXED / WAIT";$("read").className="value amber";$("reason").textContent="Signals are weak or disagree. No directional conclusion."}
+  if(aligned&&strength>=60&&bookImb>0){
+   signal="BUYING PRESSURE";
+   $("read").textContent="BUYING PRESSURE";
+   $("read").className="value green";
+   $("reason").textContent="Order book and taker flow agree upward with sufficient strength.";
+  }
+  else if(aligned&&strength>=60&&bookImb<0){
+   signal="SELLING PRESSURE";
+   $("read").textContent="SELLING PRESSURE";
+   $("read").className="value red";
+   $("reason").textContent="Order book and taker flow agree downward with sufficient strength.";
+  }
+  else{
+   $("read").textContent="MIXED / WAIT";
+   $("read").className="value amber";
+   $("reason").textContent="Signals are weak, disagree, or lack sufficient strength. Wait for confirmation.";
+  }
   recordSnapshot(Number(ticker.price),bookImb,flowImb,signal);evaluateSnapshots(Number(ticker.price));
  }catch(e){$("error").textContent="Feed error: "+e.message+" · Check connection and tap Refresh now."}
 }
