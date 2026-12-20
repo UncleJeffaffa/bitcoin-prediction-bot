@@ -30,6 +30,11 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
  <div class="metric"><div class="label">Order-book imbalance · top 10 levels</div><div class="value" id="imbalance">—</div><div class="status" id="depth">Bid / ask depth: —</div></div>
  <div class="metric"><div class="label">Recent taker trade flow</div><div class="value" id="flow">—</div><div class="status" id="tradevol">Last 100 trades</div></div>
  <div class="metric"><div class="label">Combined read</div><div class="value amber" id="read">WAITING</div><div class="status" id="reason">Waiting for both feeds</div></div>
+<div class="metric">
+ <div class="label">30-second price confirmation</div>
+ <div class="value amber" id="priceConfirm">COLLECTING</div>
+ <div class="status" id="priceConfirmDetail">Waiting for price history</div>
+</div>
 </div>
 <section class="panel">
 <h2>Signal strength &amp; agreement</h2>
@@ -59,6 +64,7 @@ const TRACK_KEY="btcOrderFlowSnapshotsV1";
 const TRACK_INTERVAL=60000;
 const HORIZONS=[1,5,15];
 let lastSavedAt=0;
+let priceHistory=[];
 function loadSnapshots(){try{return JSON.parse(localStorage.getItem(TRACK_KEY)||"[]")}catch{return []}}
 function saveSnapshots(a){localStorage.setItem(TRACK_KEY,JSON.stringify(a))}
 function recordSnapshot(price,bookImb,flowImb,signal){
@@ -129,6 +135,24 @@ async function refresh(){
    if(t.side==="sell") buy+=usd; else if(t.side==="buy") sell+=usd;
   }
   const total=buy+sell, flowImb=total?(buy-sell)/total:0;
+    const now=Date.now();
+  const currentPrice=Number(ticker.price);
+  priceHistory.push({time:now,price:currentPrice});
+  priceHistory=priceHistory.filter(x=>now-x.time<=60000);
+
+  const prior=[...priceHistory].reverse().find(x=>now-x.time>=30000);
+  let priceDirection="COLLECTING";
+  let priceChange=null;
+
+  if(prior){
+    priceChange=(currentPrice-prior.price)/prior.price;
+    priceDirection=priceChange>0.0002?"UP":priceChange< -0.0002?"DOWN":"NEUTRAL";
+  }
+
+  $("priceConfirm").textContent=priceDirection;
+  $("priceConfirmDetail").textContent=prior
+    ?`30s change ${priceChange>=0?"+":""}${(priceChange*100).toFixed(3)}%`
+    :"Need 30 seconds of price history";
   const bidPct=total?buy/total*100:50;
   $("price").textContent=money(ticker.price);
   $("updated").textContent="Updated "+new Date().toLocaleTimeString();
@@ -147,7 +171,8 @@ const strength=agreement?Math.round((
  Math.min(Math.abs(bookImb)/.25,1)+
  Math.min(Math.abs(flowImb)/.25,1)
 )*50):0;
-  const aligned=agreement&&Math.abs(bookImb)>=.08&&Math.abs(flowImb)>=.08;
+const priceAligned=(bookImb>0&&priceDirection==="UP")||(bookImb<0&&priceDirection==="DOWN");
+const aligned=agreement&&Math.abs(bookImb)>=.08&&Math.abs(flowImb)>=.08&&priceAligned;
 
   $("strength").textContent=strength+"/100";
   $("strengthLevel").textContent=strength>=80?"Very strong":strength>=60?"Strong":strength>=35?"Moderate":"Weak";
@@ -170,7 +195,7 @@ const strength=agreement?Math.round((
   else{
    $("read").textContent="MIXED / WAIT";
    $("read").className="value amber";
-   $("reason").textContent="Signals are weak, disagree, or lack sufficient strength. Wait for confirmation.";
+   $("reason").textContent=priceDirection==="COLLECTING"?"Collecting 30 seconds of price history.":priceDirection==="NEUTRAL"?"Price hasn't moved enough to confirm direction.":!priceAligned?"BTC price is moving against order flow. Wait for confirmation.":"Signals are weak or disagree. Wait for confirmation.";
   }
   recordSnapshot(Number(ticker.price),bookImb,flowImb,signal);evaluateSnapshots(Number(ticker.price));
  }catch(e){$("error").textContent="Feed error: "+e.message+" · Check connection and tap Refresh now."}
