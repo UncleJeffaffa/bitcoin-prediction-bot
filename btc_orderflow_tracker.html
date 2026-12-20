@@ -143,10 +143,10 @@ async function refresh(){
   $("sellshare").textContent="Taker sells: "+fmt(100-bidPct,1)+"%";
   $("bids").innerHTML=rows(bids); $("asks").innerHTML=rows(asks);
   const agreement=Math.sign(bookImb)!==0&&Math.sign(bookImb)===Math.sign(flowImb);
-  const strength=Math.round((
-   Math.min(Math.abs(bookImb)/.25,1)+
-   Math.min(Math.abs(flowImb)/.25,1)
-  )*50);
+const strength=agreement?Math.round((
+ Math.min(Math.abs(bookImb)/.25,1)+
+ Math.min(Math.abs(flowImb)/.25,1)
+)*50):0;
   const aligned=agreement&&Math.abs(bookImb)>=.08&&Math.abs(flowImb)>=.08;
 
   $("strength").textContent=strength+"/100";
