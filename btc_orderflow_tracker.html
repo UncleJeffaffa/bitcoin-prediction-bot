@@ -139,6 +139,9 @@ async function refresh(){
   const currentPrice=Number(ticker.price);
   priceHistory.push({time:now,price:currentPrice});
   priceHistory=priceHistory.filter(x=>now-x.time<=60000);
+  try{
+  localStorage.setItem("btcPriceHistory",JSON.stringify(priceHistory));
+}catch(e){}
 
   const prior=[...priceHistory].reverse().find(x=>now-x.time>=30000);
   let priceDirection="COLLECTING";
