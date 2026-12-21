@@ -83,6 +83,7 @@ let priceHistory=[];
 let candidateSignal="MIXED / WAIT";
 let candidateCount=0;
 let previousBias=null;
+ let orderFlowHistory=[];
 
 try{
   priceHistory=JSON.parse(localStorage.getItem("btcPriceHistory")||"[]");
@@ -170,6 +171,41 @@ async function refresh(){
    if(t.side==="sell") buy+=usd; else if(t.side==="buy") sell+=usd;
   }
 const total=buy+sell, flowImb=total?(buy-sell)/total:0;
+const flowNow=Date.now();
+orderFlowHistory=orderFlowHistory.filter(x=>flowNow-x.time<=60000);
+orderFlowHistory.push({time:flowNow,bookImb,flowImb});
+
+const priorFlow=[...orderFlowHistory].reverse().find(x=>flowNow-x.time>=30000);
+
+let momentum="COLLECTING";
+let momentumDetail="Collecting 30 seconds of order-flow readings.";
+
+if(priorFlow){
+ const oldScore=(priorFlow.bookImb+priorFlow.flowImb)/2;
+ const newScore=(bookImb+flowImb)/2;
+ const delta=newScore-oldScore;
+
+ if(Math.abs(newScore)<.08){
+  momentum="WEAK / NEUTRAL";
+  momentumDetail="Order-flow pressure is weak or balanced.";
+ }else if(oldScore<0&&newScore>.08){
+  momentum="BUYING TAKING OVER";
+  momentumDetail="Order flow shifted from selling to buying.";
+ }else if(oldScore>0&&newScore<-.08){
+  momentum="SELLING TAKING OVER";
+  momentumDetail="Order flow shifted from buying to selling.";
+ }else if(newScore>.08){
+  momentum=delta>.05?"BUYING ACCELERATING":delta<-.05?"BUYING FADING":"BUYING PRESSURE STABLE";
+  momentumDetail="30-second pressure change: "+(delta>=0?"+":"")+(delta*100).toFixed(1)+" points.";
+ }else{
+  momentum=delta<-.05?"SELLING ACCELERATING":delta>.05?"SELLING FADING":"SELLING PRESSURE STABLE";
+  momentumDetail="30-second pressure change: "+(delta>=0?"+":"")+(delta*100).toFixed(1)+" points.";
+ }
+}
+
+$("momentum").textContent=momentum;
+$("momentumDetail").textContent=momentumDetail;
+$("momentum").className="value "+(momentum.includes("BUYING")?"green":momentum.includes("SELLING")?"red":"amber");
 const now=Date.now();
 const currentPrice=Number(ticker.price);
 
