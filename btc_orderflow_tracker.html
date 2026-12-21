@@ -117,9 +117,18 @@ function exportTracking(){
 const fmt=(n,d=2)=>Number(n).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
 const money=n=>"$"+fmt(n,2);
 async function getJSON(url){
- const r=await fetch(url,{cache:"no-store"});
- if(!r.ok) throw new Error("HTTP "+r.status+" from "+url);
- return r.json();
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),12000);
+ try{
+  const r=await fetch(url,{cache:"no-store",signal:controller.signal});
+  if(!r.ok) throw new Error("HTTP "+r.status+" from "+url);
+  return await r.json();
+ }catch(e){
+  if(e.name==="AbortError") throw new Error("Timed out waiting for "+url);
+  throw e;
+ }finally{
+  clearTimeout(timer);
+ }
 }
 function rows(levels){
  return levels.slice(0,10).map(x=>`<tr><td>${money(x[0])}</td><td>${fmt(x[1],4)}</td><td>${money(x[0]*x[1])}</td></tr>`).join("")||'<tr><td colspan="3">No levels</td></tr>';
