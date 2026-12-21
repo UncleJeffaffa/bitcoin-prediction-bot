@@ -190,11 +190,11 @@ try{
   $("buyshare").textContent="Taker buys: "+fmt(bidPct,1)+"%";
   $("sellshare").textContent="Taker sells: "+fmt(100-bidPct,1)+"%";
   $("bids").innerHTML=rows(bids); $("asks").innerHTML=rows(asks);
-  const agreement=Math.sign(bookImb)!==0&&Math.sign(bookImb)===Math.sign(flowImb);
-const strength=agreement?Math.round((
- Math.min(Math.abs(bookImb)/.25,1)+
- Math.min(Math.abs(flowImb)/.25,1)
-)*50):0;
+const agreement=Math.sign(bookImb)!==0&&Math.sign(bookImb)===Math.sign(flowImb);
+
+const bookStrength=Math.min(Math.abs(bookImb)/.25,1)*100;
+const flowStrength=Math.min(Math.abs(flowImb)/.25,1)*100;
+const strength=Math.round((bookStrength+flowStrength)/2);
 $("strength").textContent=strength+"%";
 $("strengthLevel").textContent=strength>=80?"Strong":strength>=60?"Moderate":strength>=30?"Weak":"Very weak";
 $("strength").className="value "+(strength>=60?"green":strength>=30?"amber":"red");
