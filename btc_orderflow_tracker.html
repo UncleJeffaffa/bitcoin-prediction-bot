@@ -65,6 +65,14 @@ const TRACK_INTERVAL=60000;
 const HORIZONS=[1,5,15];
 let lastSavedAt=0;
 let priceHistory=[];
+let candidateSignal="MIXED / WAIT";
+let candidateCount=0;
+
+try{
+  priceHistory=JSON.parse(localStorage.getItem("btcPriceHistory")||"[]");
+}catch(e){
+  priceHistory=[];
+}
 function loadSnapshots(){try{return JSON.parse(localStorage.getItem(TRACK_KEY)||"[]")}catch{return []}}
 function saveSnapshots(a){localStorage.setItem(TRACK_KEY,JSON.stringify(a))}
 function recordSnapshot(price,bookImb,flowImb,signal){
@@ -134,12 +142,14 @@ async function refresh(){
    // Coinbase 'side' is the maker side; taker/aggressor is the opposite side.
    if(t.side==="sell") buy+=usd; else if(t.side==="buy") sell+=usd;
   }
-  const total=buy+sell, flowImb=total?(buy-sell)/total:0;
-    const now=Date.now();
-  const currentPrice=Number(ticker.price);
-  priceHistory.push({time:now,price:currentPrice});
-  priceHistory=priceHistory.filter(x=>now-x.time<=60000);
-  try{
+const total=buy+sell, flowImb=total?(buy-sell)/total:0;
+const now=Date.now();
+const currentPrice=Number(ticker.price);
+
+priceHistory=priceHistory.filter(x=>now-x.time<=60000);
+priceHistory.push({time:now,price:currentPrice});
+
+try{
   localStorage.setItem("btcPriceHistory",JSON.stringify(priceHistory));
 }catch(e){}
 
@@ -176,31 +186,69 @@ const strength=agreement?Math.round((
 )*50):0;
 const priceAligned=(bookImb>0&&priceDirection==="UP")||(bookImb<0&&priceDirection==="DOWN");
 const aligned=agreement&&Math.abs(bookImb)>=.08&&Math.abs(flowImb)>=.08&&priceAligned;
+let rawSignal="MIXED / WAIT";
 
-  $("strength").textContent=strength+"/100";
-  $("strengthLevel").textContent=strength>=80?"Very strong":strength>=60?"Strong":strength>=35?"Moderate":"Weak";
-  $("agreement").textContent=agreement?"AGREE":"DISAGREE";
-  $("agreementDetail").textContent=agreement?"Order book and taker flow point the same way.":"Order book and taker flow do not agree.";
+if(aligned&&strength>=60&&bookImb>0){
+ rawSignal="BUYING PRESSURE";
+}else if(aligned&&strength>=60&&bookImb<0){
+ rawSignal="SELLING PRESSURE";
+}
 
-  let signal="MIXED / WAIT";
-  if(aligned&&strength>=60&&bookImb>0){
-   signal="BUYING PRESSURE";
-   $("read").textContent="BUYING PRESSURE";
-   $("read").className="value green";
-   $("reason").textContent="Order book and taker flow agree upward with sufficient strength.";
-  }
-  else if(aligned&&strength>=60&&bookImb<0){
-   signal="SELLING PRESSURE";
-   $("read").textContent="SELLING PRESSURE";
-   $("read").className="value red";
-   $("reason").textContent="Order book and taker flow agree downward with sufficient strength.";
-  }
-  else{
-   $("read").textContent="MIXED / WAIT";
-   $("read").className="value amber";
-   $("reason").textContent=priceDirection==="COLLECTING"?"Collecting 30 seconds of price history.":priceDirection==="NEUTRAL"?"Price hasn't moved enough to confirm direction.":!priceAligned?"BTC price is moving against order flow. Wait for confirmation.":"Signals are weak or disagree. Wait for confirmation.";
-  }
-  recordSnapshot(Number(ticker.price),bookImb,flowImb,signal);evaluateSnapshots(Number(ticker.price));
+if(rawSignal==="MIXED / WAIT"){
+ candidateSignal="MIXED / WAIT";
+ candidateCount=0;
+}else if(rawSignal===candidateSignal){
+ candidateCount++;
+}else{
+ candidateSignal=rawSignal;
+ candidateCount=1;
+}
+
+const confirmedSignal=candidateCount>=3?candidateSignal:"MIXED / WAIT";
+let signal=confirmedSignal;
+
+if(signal==="BUYING PRESSURE"){
+ $("read").textContent="BUYING PRESSURE";
+ $("read").className="value green";
+ $("reason").textContent="Order flow and BTC price agree for 3 consecutive refreshes.";
+}
+else if(signal==="SELLING PRESSURE"){
+ $("read").textContent="SELLING PRESSURE";
+ $("read").className="value red";
+ $("reason").textContent="Order flow and BTC price agree for 3 consecutive refreshes.";
+}
+else{
+ $("read").textContent="MIXED / WAIT";
+ $("read").className="value amber";
+
+ if(rawSignal!=="MIXED / WAIT"){
+  $("reason").textContent="Waiting for "+(3-candidateCount)+" more matching refresh(es) to confirm.";
+ }else{
+  $("reason").textContent=priceDirection==="COLLECTING"?"Collecting 30 seconds of price history.":priceDirection==="NEUTRAL"?"Price hasn't moved enough to confirm direction.":!priceAligned?"BTC price is moving against order flow. Wait for confirmation.":"Signals are weak or disagree. Wait for confirmation.";
+ }
+}
+
+recordSnapshot(Number(ticker.price),bookImb,flowImb,signal);
+evaluateSnapshots(Number(ticker.price));
+ $("read").textContent="BUYING PRESSURE";
+ $("read").className="value green";
+ $("reason").textContent="Order flow and BTC price agree for 3 consecutive refreshes.";
+}
+else if(signal==="SELLING PRESSURE"){
+ $("read").textContent="SELLING PRESSURE";
+ $("read").className="value red";
+ $("reason").textContent="Order flow and BTC price agree for 3 consecutive refreshes.";
+}
+else{
+ $("read").textContent="MIXED / WAIT";
+ $("read").className="value amber";
+
+ if(rawSignal!=="MIXED / WAIT"){
+  $("reason").textContent="Waiting for "+(3-candidateCount)+" more matching refresh(es) to confirm.";
+ }else{
+  $("reason").textContent=priceDirection==="COLLECTING"?"Collecting 30 seconds of price history.":priceDirection==="NEUTRAL"?"Price hasn't moved enough to confirm direction.":!priceAligned?"BTC price is moving against order flow. Wait for confirmation.":"Signals are weak or disagree. Wait for confirmation.";
+ }
+}(Number(ticker.price),bookImb,flowImb,signal);evaluateSnapshots(Number(ticker.price));
  }catch(e){$("error").textContent="Feed error: "+e.message+" · Check connection and tap Refresh now."}
 }
 $("refresh").addEventListener("click",refresh);
