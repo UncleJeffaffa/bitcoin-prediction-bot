@@ -46,6 +46,16 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
  <div class="label">Directional bias</div>
  <div class="value amber" id="bias">NO CLEAR BIAS</div>
  <div class="status" id="biasDetail">Waiting for market readings</div>
+  <div class="metric">
+ <div class="label">Bias trend</div>
+ <div class="value amber" id="biasTrend">STABLE</div>
+ <div class="status" id="biasTrendDetail">Directional pressure has not changed.</div>
+</div>
+</div>
+ <div class="metric" style="margin-top:10px">
+ <div class="label">30-second order-flow momentum</div>
+ <div class="value amber" id="momentum">COLLECTING</div>
+ <div class="status" id="momentumDetail">Waiting for order-flow history</div>
 </div>
 <section class="panel"><h2>Buy vs. sell pressure</h2><div class="bars"><div class="buybar" id="buybar" style="width:50%"></div><div class="sellbar" id="sellbar" style="width:50%"></div></div><div class="grid"><div class="status green" id="buyshare">Buy-side: —</div><div class="status red" id="sellshare" style="text-align:right">Sell-side: —</div></div></section>
 <section class="panel"><h2>Top-of-book depth · first 10 price levels</h2><div class="grid"><div><div class="green" style="font-weight:700;margin-bottom:6px">Bids</div><table><thead><tr><th>Price</th><th>BTC</th><th>USD</th></tr></thead><tbody id="bids"><tr><td colspan="3">Loading…</td></tr></tbody></table></div><div><div class="red" style="font-weight:700;margin-bottom:6px">Asks</div><table><thead><tr><th>Price</th><th>BTC</th><th>USD</th></tr></thead><tbody id="asks"><tr><td colspan="3">Loading…</td></tr></tbody></table></div></div></section>
@@ -72,6 +82,7 @@ let lastSavedAt=0;
 let priceHistory=[];
 let candidateSignal="MIXED / WAIT";
 let candidateCount=0;
+let previousBias=null;
 
 try{
   priceHistory=JSON.parse(localStorage.getItem("btcPriceHistory")||"[]");
@@ -196,6 +207,42 @@ try{
   $("sellshare").textContent="Taker sells: "+fmt(100-bidPct,1)+"%";
   $("bids").innerHTML=rows(bids); $("asks").innerHTML=rows(asks);
 const agreement=Math.sign(bookImb)!==0&&Math.sign(bookImb)===Math.sign(flowImb);
+const currentBias=agreement&&Math.abs(bookImb)>=.08&&Math.abs(flowImb)>=.08
+ ?(bookImb>0?"BUYING":"SELLING")
+ :"NEUTRAL";
+
+let biasTrend="STABLE";
+let biasTrendDetail="Directional pressure has not changed.";
+
+if(previousBias!==null&&currentBias!==previousBias){
+ if(currentBias==="NEUTRAL"){
+  biasTrend="FADING";
+  biasTrendDetail="Directional pressure is weakening or signals are conflicting.";
+ }else if(currentBias==="BUYING"){
+  biasTrend="BUYING TAKING OVER";
+  biasTrendDetail="Buying pressure has replaced the previous reading.";
+ }else{
+  biasTrend="SELLING TAKING OVER";
+  biasTrendDetail="Selling pressure has replaced the previous reading.";
+ }
+}
+
+previousBias=currentBias;
+
+$("biasTrend").textContent=biasTrend;
+$("biasTrendDetail").textContent=biasTrendDetail;
+$("biasTrend").className="value "+(
+ biasTrend==="BUYING TAKING OVER"?"green":
+ biasTrend==="SELLING TAKING OVER"?"red":"amber"
+);
+
+
+if(currentBias!==previousBias){
+ biasTrend=currentBias==="NEUTRAL"?"FADING":
+ currentBias==="BUYING"?"BUYING TAKING OVER":"SELLING TAKING OVER";
+ biasTrendDetail="Directional pressure has changed since the last refresh.";
+}
+previousBias=currentBias;
 
 const bookStrength=Math.min(Math.abs(bookImb)/.25,1)*100;
 const flowStrength=Math.min(Math.abs(flowImb)/.25,1)*100;
