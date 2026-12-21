@@ -195,6 +195,13 @@ const strength=agreement?Math.round((
  Math.min(Math.abs(bookImb)/.25,1)+
  Math.min(Math.abs(flowImb)/.25,1)
 )*50):0;
+$("strength").textContent=strength+"%";
+$("strengthLevel").textContent=strength>=80?"Strong":strength>=60?"Moderate":strength>=30?"Weak":"Very weak";
+$("strength").className="value "+(strength>=60?"green":strength>=30?"amber":"red");
+
+$("agreement").textContent=agreement?"AGREE":"DISAGREE";
+$("agreementDetail").textContent=agreement?"Order book and taker flow point in the same direction.":"Order book and taker flow point in different directions.";
+$("agreement").className="value "+(agreement?"green":"red");
 
   
 const priceAligned=(bookImb>0&&priceDirection==="UP")||(bookImb<0&&priceDirection==="DOWN");
