@@ -156,9 +156,9 @@
       "recorded_at": "2026-12-20T22:15:16.995428+00:00",
       "prediction": "UP",
       "score": 1.75,
-      "outcome": null,
-      "correct": null,
-      "evaluated_at": null
+      "outcome": "DOWN",
+      "correct": false,
+      "evaluated_at": "2026-12-21T01:22:40.557883+00:00"
     }
   ]
 }
