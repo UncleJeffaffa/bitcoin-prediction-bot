@@ -1123,6 +1123,19 @@ async function refreshPMUS(){
   }).filter(x=>
    x.validBTC&&x.valid15m&&x.active&&x.market.slug
   );
+  $("pmStatus").textContent="DISCOVERY DEBUG: "+
+JSON.stringify({
+ events:events.length,
+ markets:markets.length,
+ candidates:candidates.length,
+ samples:markets.slice(0,12).map(m=>({
+  title:m.question||m.title,
+  slug:m.slug,
+  status:m.status,
+  active:m.active,
+  closed:m.closed
+ }))
+});
 
   if(!candidates.length){
    $("pmCall").textContent="NO ACTIVE MARKET FOUND";
