@@ -5,6 +5,80 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1220">
 <title>BTC 15m Order Flow Desk</title>
+ .prediction-top{
+ grid-column:1/-1;
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:12px;
+ margin-bottom:4px;
+}
+
+.prediction-card{
+ background:#142139;
+ border:1px solid #486080;
+ border-radius:14px;
+ padding:16px;
+ min-width:0;
+}
+
+.prediction-heading{
+ color:#9aabc5;
+ font-size:13px;
+ font-weight:800;
+ letter-spacing:.7px;
+ margin-bottom:10px;
+}
+
+.prediction-call{
+ font-size:36px;
+ font-weight:900;
+ line-height:1.2;
+ margin:8px 0;
+ color:#f4c66a;
+}
+
+.prediction-sub{
+ color:#9aabc5;
+ font-size:13px;
+ margin-top:5px;
+}
+
+.call-counts{
+ border-top:1px solid #2b3c58;
+ border-bottom:1px solid #2b3c58;
+ padding:10px 0;
+ margin:13px 0;
+ font-size:13px;
+ color:#cbd8eb;
+}
+
+.accuracy-title{
+ color:#9aabc5;
+ font-size:12px;
+ margin-top:12px;
+}
+
+.accuracy-number{
+ font-size:25px;
+ font-weight:800;
+ margin-top:3px;
+}
+
+.prediction-disclaimer{
+ grid-column:1/-1;
+ color:#9aabc5;
+ font-size:11px;
+ line-height:1.5;
+}
+
+@media(max-width:620px){
+ .prediction-top{
+  grid-template-columns:1fr;
+ }
+ .prediction-call{
+  font-size:32px;
+ }
+}
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#142139;--line:#2b3c58;--muted:#9aabc5;--text:#eef4ff;--green:#42d392;--red:#ff747d;--amber:#f4c66a}
 *{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -27,52 +101,68 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
 <div class="top"><div><h1>BTC Spot Order Flow</h1><div class="sub">Coinbase BTC-USD · live public market data</div></div><button id="refresh">Refresh now</button></div>
 <div class="grid">
 
-<section class="card wide" id="predictionCenter">
- <div class="label">Prediction Command Center</div>
+<section class="prediction-top" id="predictionCenter">
 
- <div class="stats">
-  <div class="mini">
-   <span class="label">15-minute market call</span>
-   <strong id="marketCall">WAIT</strong>
-   <div class="hint" id="marketConfidence">Confidence: —</div>
-  </div>
-  <div class="mini">
-   <span class="label">Scalp call</span>
-   <strong id="scalpCall">WAIT</strong>
-   <div class="hint" id="scalpConfidence">Confidence: —</div>
-  </div>
- </div>
+ <div class="prediction-card">
+  <div class="prediction-heading">15-MINUTE MARKET END</div>
 
- <div class="stats">
-  <div class="mini">
-   <span class="label">15-minute actual accuracy</span>
-   <strong id="marketAccuracy">—</strong>
-   <div class="hint" id="marketRecord">0 correct / 0 incorrect</div>
+  <div class="prediction-call" id="marketCall">WAIT</div>
+  <div class="prediction-sub" id="marketConfidence">
+   Waiting for confirmation
   </div>
-  <div class="mini">
-   <span class="label">1-minute scalp accuracy</span>
-   <strong id="scalp1Accuracy">—</strong>
-   <div class="hint" id="scalp1Record">0 correct / 0 incorrect</div>
+
+  <div class="call-counts">
+   UP: <strong id="marketUpCount">0</strong>
+   &nbsp; DOWN: <strong id="marketDownCount">0</strong>
+   &nbsp; WAIT: <strong id="marketWaitCount">0</strong>
   </div>
-  <div class="mini">
-   <span class="label">5-minute scalp accuracy</span>
-   <strong id="scalp5Accuracy">—</strong>
-   <div class="hint" id="scalp5Record">0 correct / 0 incorrect</div>
+
+  <div class="accuracy-title">15-minute actual accuracy</div>
+  <div class="accuracy-number" id="marketAccuracy">—</div>
+  <div class="prediction-sub" id="marketRecord">
+   0 correct / 0 incorrect
   </div>
-  <div class="mini">
-   <span class="label">Pending predictions</span>
-   <strong id="predictionPending">0</strong>
-   <div class="hint">Awaiting outcome grading</div>
+  <div class="prediction-sub">
+   Pending: <strong id="marketPending">0</strong>
   </div>
  </div>
 
- <div class="advisor-note" id="predictionReason">
-  Waiting for live market calculations.
+ <div class="prediction-card">
+  <div class="prediction-heading">SHORT-TERM SCALP CALL</div>
+
+  <div class="prediction-call" id="scalpCall">WAIT</div>
+  <div class="prediction-sub" id="scalpConfidence">
+   Waiting for confirmation
+  </div>
+
+  <div class="call-counts">
+   LONG: <strong id="scalpLongCount">0</strong>
+   &nbsp; SHORT: <strong id="scalpShortCount">0</strong>
+   &nbsp; WAIT: <strong id="scalpWaitCount">0</strong>
+  </div>
+
+  <div class="accuracy-title">1-minute scalp accuracy</div>
+  <div class="accuracy-number" id="scalp1Accuracy">—</div>
+  <div class="prediction-sub" id="scalp1Record">
+   0 correct / 0 incorrect
+  </div>
+
+  <div class="accuracy-title">5-minute scalp accuracy</div>
+  <div class="accuracy-number" id="scalp5Accuracy">—</div>
+  <div class="prediction-sub" id="scalp5Record">
+   0 correct / 0 incorrect
+  </div>
+
+  <div class="prediction-sub">
+   Pending: <strong id="scalpPending">0</strong>
+  </div>
  </div>
- <div class="hint">
-  Confidence is a model score, not a verified probability.
-  Accuracy uses only completed and graded predictions.
+
+ <div class="prediction-disclaimer">
+  Calls are model signals, not guaranteed probabilities.
+  WAIT calls are counted but excluded from directional accuracy.
  </div>
+
 </section>
 
  <div class="metric"><div class="label">BTC spot price</div><div class="value" id="price">Loading…</div><div class="status" id="updated">Waiting for data</div></div>
@@ -215,49 +305,57 @@ function rows(levels){
 const PREDICTION_KEY="btcPredictionCenterV1";
 
 function loadPredictions(){
- try{return JSON.parse(localStorage.getItem(PREDICTION_KEY)||"[]")}
- catch(e){return []}
+ try{
+  return JSON.parse(localStorage.getItem(PREDICTION_KEY)||"[]");
+ }catch(e){
+  return [];
+ }
 }
 
 function savePredictions(data){
- try{localStorage.setItem(PREDICTION_KEY,JSON.stringify(data))}
- catch(e){$("predictionReason").textContent="Browser storage is unavailable. Accuracy tracking may not save."}
+ try{
+  localStorage.setItem(PREDICTION_KEY,JSON.stringify(data));
+ }catch(e){
+  console.log("Prediction tracking could not be saved.");
+ }
 }
 
-let lastPredictionSaved=0;
+let lastPredictionSaved=loadPredictions().reduce(
+ (latest,p)=>Math.max(latest,p.timestamp||0),0
+);
 
 function recordPredictionCalls(marketCall,marketConfidence,scalpCall,scalpConfidence,price){
  const now=Date.now();
+
  if(now-lastPredictionSaved<60000)return;
+ if(!Number.isFinite(price)||price<=0)return;
 
  const data=loadPredictions();
 
- if(marketCall==="LONG"||marketCall==="SHORT"){
-  data.push({
-   type:"market",
-   call:marketCall,
-   confidence:marketConfidence,
-   timestamp:now,
-   price:price,
-   results:{}
-  });
- }
+ data.push({
+  type:"market",
+  call:marketCall,
+  confidence:marketConfidence,
+  timestamp:now,
+  price:price,
+  results:{}
+ });
 
- if(scalpCall==="LONG"||scalpCall==="SHORT"){
-  data.push({
-   type:"scalp",
-   call:scalpCall,
-   confidence:scalpConfidence,
-   timestamp:now,
-   price:price,
-   results:{}
-  });
- }
+ data.push({
+  type:"scalp",
+  call:scalpCall,
+  confidence:scalpConfidence,
+  timestamp:now,
+  price:price,
+  results:{}
+ });
 
  while(data.length>2000)data.shift();
 
  savePredictions(data);
  lastPredictionSaved=now;
+
+ renderPredictionCenter(data);
 }
 
 function evaluatePredictionCalls(price){
@@ -265,17 +363,41 @@ function evaluatePredictionCalls(price){
  const now=Date.now();
 
  for(const p of data){
+  if(!p.results)p.results={};
+
   const horizons=p.type==="market"?[15]:[1,5];
 
   for(const m of horizons){
-   if(p.results[m]||now<p.timestamp+m*60000)continue;
+   if(p.results[m]!==undefined)continue;
+   if(now<p.timestamp+m*60000)continue;
 
-   const direction=price>p.price?"LONG":price<p.price?"SHORT":"FLAT";
+   const direction=
+    price>p.price?"UP":
+    price<p.price?"DOWN":
+    "FLAT";
+
+   let correct=null;
+
+   if(p.call!=="WAIT"){
+    let expected=p.call;
+
+    if(p.type==="market"){
+     if(expected==="LONG")expected="UP";
+     if(expected==="SHORT")expected="DOWN";
+    }
+
+    if(p.type==="scalp"){
+     if(expected==="LONG")expected="UP";
+     if(expected==="SHORT")expected="DOWN";
+    }
+
+    correct=direction===expected;
+   }
 
    p.results[m]={
     price:price,
     direction:direction,
-    correct:direction===p.call
+    correct:correct
    };
   }
  }
@@ -288,20 +410,50 @@ function renderPredictionCenter(data=loadPredictions()){
  const market=data.filter(p=>p.type==="market");
  const scalp=data.filter(p=>p.type==="scalp");
 
+ function normalizeMarket(call){
+  if(call==="LONG")return "UP";
+  if(call==="SHORT")return "DOWN";
+  return call;
+ }
+
+ function countCalls(rows,call,normalize=false){
+  return rows.filter(p=>{
+   const saved=normalize?normalizeMarket(p.call):p.call;
+   return saved===call;
+  }).length;
+ }
+
  function stats(rows,horizon){
-  const done=rows.filter(p=>p.results[horizon]);
-  const wins=done.filter(p=>p.results[horizon].correct).length;
+  const done=rows.filter(p=>
+   p.results&&
+   p.results[horizon]&&
+   p.results[horizon].correct!==null
+  );
+
+  const wins=done.filter(p=>p.results[horizon].correct===true).length;
+  const losses=done.length-wins;
+
   return {
    total:done.length,
    wins:wins,
-   losses:done.length-wins,
-   accuracy:done.length?(wins/done.length*100).toFixed(1)+"%":"—"
+   losses:losses,
+   accuracy:done.length
+    ?(wins/done.length*100).toFixed(1)+"%"
+    :"—"
   };
  }
 
  const m=stats(market,15);
  const s1=stats(scalp,1);
  const s5=stats(scalp,5);
+
+ $("marketUpCount").textContent=countCalls(market,"UP",true);
+ $("marketDownCount").textContent=countCalls(market,"DOWN",true);
+ $("marketWaitCount").textContent=countCalls(market,"WAIT",true);
+
+ $("scalpLongCount").textContent=countCalls(scalp,"LONG");
+ $("scalpShortCount").textContent=countCalls(scalp,"SHORT");
+ $("scalpWaitCount").textContent=countCalls(scalp,"WAIT");
 
  $("marketAccuracy").textContent=m.accuracy;
  $("marketRecord").textContent=m.wins+" correct / "+m.losses+" incorrect";
@@ -312,10 +464,18 @@ function renderPredictionCenter(data=loadPredictions()){
  $("scalp5Accuracy").textContent=s5.accuracy;
  $("scalp5Record").textContent=s5.wins+" correct / "+s5.losses+" incorrect";
 
- const pendingMarket=market.filter(p=>!p.results[15]).length;
- const pendingScalp=scalp.filter(p=>!p.results[1]||!p.results[5]).length;
+ const pendingMarket=market.filter(p=>
+  !p.results||p.results[15]===undefined
+ ).length;
 
- $("predictionPending").textContent=pendingMarket+pendingScalp;
+ const pendingScalp=scalp.filter(p=>
+  !p.results||
+  p.results[1]===undefined||
+  p.results[5]===undefined
+ ).length;
+
+ $("marketPending").textContent=pendingMarket;
+ $("scalpPending").textContent=pendingScalp;
 }
 async function refresh(){
  $("error").textContent="";
@@ -585,11 +745,12 @@ let scalpCall="WAIT";
 let marketScore=0;
 let scalpScore=0;
 
+// 15-MINUTE MARKET DIRECTION
 if(signal==="BUYING PRESSURE"){
- marketCall="LONG";
+ marketCall="UP";
  marketScore=strength;
 }else if(signal==="SELLING PRESSURE"){
- marketCall="SHORT";
+ marketCall="DOWN";
  marketScore=strength;
 }
 
@@ -612,24 +773,32 @@ if(bookLiquid&&agreement&&strength>=60){
  }
 }
 
+// DISPLAY 15-MINUTE MARKET CALL
 $("marketCall").textContent=marketCall;
-$("marketCall").className=marketCall==="LONG"?"green":marketCall==="SHORT"?"red":"amber";
+$("marketCall").className="prediction-call "+
+ (marketCall==="UP"?"green":
+  marketCall==="DOWN"?"red":"amber");
+
 $("marketConfidence").textContent=marketCall==="WAIT"
  ?"No confirmed 15-minute direction"
  :"Model score: "+marketScore+"%";
 
+// DISPLAY SCALP CALL
 $("scalpCall").textContent=scalpCall;
-$("scalpCall").className=scalpCall==="LONG"?"green":scalpCall==="SHORT"?"red":"amber";
+$("scalpCall").className="prediction-call "+
+ (scalpCall==="LONG"?"green":
+  scalpCall==="SHORT"?"red":"amber");
+
 $("scalpConfidence").textContent=scalpCall==="WAIT"
  ?"No confirmed scalp setup"
  :"Model score: "+scalpScore+"%";
 
-$("predictionReason").textContent=
- "15-minute calls require 3 confirmed readings. Scalp calls require matching price and 30-second momentum.";
-
+// SAVE AND GRADE CALLS
 recordPredictionCalls(
- marketCall,marketScore,
- scalpCall,scalpScore,
+ marketCall,
+ marketScore,
+ scalpCall,
+ scalpScore,
  currentPrice
 );
 
