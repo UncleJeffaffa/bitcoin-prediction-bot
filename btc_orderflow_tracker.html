@@ -593,11 +593,20 @@ if(signal==="BUYING PRESSURE"){
  marketScore=strength;
 }
 
+// STRICT SCALP CONFIRMATION
+const buyingMomentumConfirmed=
+ momentum==="BUYING ACCELERATING"||
+ momentum==="BUYING TAKING OVER";
+
+const sellingMomentumConfirmed=
+ momentum==="SELLING ACCELERATING"||
+ momentum==="SELLING TAKING OVER";
+
 if(bookLiquid&&agreement&&strength>=60){
- if(momentum.includes("BUYING")&&priceDirection==="UP"){
+ if(buyingMomentumConfirmed&&priceDirection==="UP"){
   scalpCall="LONG";
   scalpScore=strength;
- }else if(momentum.includes("SELLING")&&priceDirection==="DOWN"){
+ }else if(sellingMomentumConfirmed&&priceDirection==="DOWN"){
   scalpCall="SHORT";
   scalpScore=strength;
  }
