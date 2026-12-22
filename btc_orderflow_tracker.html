@@ -758,6 +758,60 @@ if(rawSignal==="MIXED / WAIT"){
 
 const confirmedSignal=candidateCount>=3?candidateSignal:"MIXED / WAIT";
 let signal=confirmedSignal;
+// EARLY PRESSURE WARNING
+let earlyWarning="NO EARLY WARNING";
+let earlyWarningDetail="No reliable early directional pressure detected.";
+let earlyWarningColor="amber";
+
+if(!bookLiquid){
+ earlyWarning="LOW LIQUIDITY";
+ earlyWarningDetail="Order-book depth is too thin to trust an early warning.";
+}
+else if(signal==="BUYING PRESSURE"){
+ earlyWarning="BUYING CONFIRMED";
+ earlyWarningDetail="Buying pressure has passed the existing confirmation filter. See the 15-minute call.";
+ earlyWarningColor="green";
+}
+else if(signal==="SELLING PRESSURE"){
+ earlyWarning="SELLING CONFIRMED";
+ earlyWarningDetail="Selling pressure has passed the existing confirmation filter. See the 15-minute call.";
+ earlyWarningColor="red";
+}
+else if(
+ agreement &&
+ bookImb>0 &&
+ flowImb>0 &&
+ priceDirection==="UP" &&
+ (momentum==="BUYING ACCELERATING"||
+  momentum==="BUYING TAKING OVER")
+){
+ earlyWarning="BUYING BUILDING";
+ earlyWarningDetail="Buy-side order flow and price are strengthening together, before the 15-minute call is confirmed.";
+ earlyWarningColor="green";
+}
+else if(
+ agreement &&
+ bookImb<0 &&
+ flowImb<0 &&
+ priceDirection==="DOWN" &&
+ (momentum==="SELLING ACCELERATING"||
+  momentum==="SELLING TAKING OVER")
+){
+ earlyWarning="SELLING BUILDING";
+ earlyWarningDetail="Sell-side order flow and price are strengthening together, before the 15-minute call is confirmed.";
+ earlyWarningColor="red";
+}
+else if(
+ momentum==="BUYING FADING"||
+ momentum==="SELLING FADING"
+){
+ earlyWarning="PRESSURE FADING";
+ earlyWarningDetail="Recent directional momentum is weakening.";
+}
+
+$("earlyWarning").textContent=earlyWarning;
+$("earlyWarning").className="prediction-call "+earlyWarningColor;
+$("earlyWarningDetail").textContent=earlyWarningDetail;
 // PREDICTION COMMAND CENTER
 let marketCall="WAIT";
 let scalpCall="WAIT";
