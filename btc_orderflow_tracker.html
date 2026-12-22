@@ -330,17 +330,38 @@ if(currentBias!==previousBias){
 }
 previousBias=currentBias;
 
+
 const bookStrength=Math.min(Math.abs(bookImb)/.25,1)*100;
 const flowStrength=Math.min(Math.abs(flowImb)/.25,1)*100;
 const rawStrength=Math.round((bookStrength+flowStrength)/2);
-const strength=agreement?rawStrength:Math.min(rawStrength,35);
+
+const strengthPriceConfirmed=
+ (bookImb>0&&priceDirection==="UP")||
+ (bookImb<0&&priceDirection==="DOWN");
+
+const strengthConfirmed=
+ agreement&&bookLiquid&&strengthPriceConfirmed;
+
+const strength=strengthConfirmed
+ ?rawStrength
+ :Math.min(rawStrength,35);
 
 $("strength").textContent=strength+"%";
+
 $("strengthLevel").textContent=!agreement
  ?"CONFLICT — NO TRADE SIGNAL"
+ :!bookLiquid
+ ?"LOW LIQUIDITY — WAIT"
+ :!strengthPriceConfirmed
+ ?"PRICE NOT CONFIRMED — WAIT"
  :strength>=80?"Strong":strength>=60?"Moderate":strength>=30?"Weak":"Very weak";
 
-$("strength").className="value "+(!agreement?"amber":strength>=60?"green":strength>=30?"amber":"red");
+$("strength").className="value "+(
+ !strengthConfirmed?"amber":
+ strength>=60?"green":
+ strength>=30?"amber":"red"
+);
+
 
 $("agreement").textContent=agreement?"AGREE":"DISAGREE";
 $("agreementDetail").textContent=agreement?"Order book and taker flow point in the same direction.":"Order book and taker flow point in different directions.";
