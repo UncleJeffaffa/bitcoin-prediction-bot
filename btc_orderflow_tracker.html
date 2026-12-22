@@ -34,6 +34,11 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
  <div class="label">30-second price confirmation</div>
  <div class="value amber" id="priceConfirm">COLLECTING</div>
  <div class="status" id="priceConfirmDetail">Waiting for price history</div>
+ <div class="metric" style="margin-top:10px">
+ <div class="label">Reversal warning</div>
+ <div class="value amber" id="reversalWarning">NO WARNING</div>
+ <div class="status" id="reversalDetail">Waiting for price and order-flow readings.</div>
+</div>
 </div>
 </div>
 <section class="panel">
@@ -229,6 +234,27 @@ try{
   $("priceConfirmDetail").textContent=prior
     ?`30s change ${priceChange>=0?"+":""}${(priceChange*100).toFixed(3)}%`
     :"Need 30 seconds of price history";
+  let reversalWarning="NO WARNING";
+let reversalDetail="Price and order-book pressure are not showing a clear conflict.";
+
+if(prior && !bookLiquid){
+ reversalWarning="LOW LIQUIDITY";
+ reversalDetail="Order-book depth is too thin to confirm reversal pressure.";
+}
+else if(prior && Math.abs(bookImb)>=0.25){
+ if(priceDirection==="UP" && bookImb<=-0.25){
+  reversalWarning="BEARISH REVERSAL RISK";
+  reversalDetail="BTC is rising, but sell-side order-book pressure is strong.";
+ }
+ else if(priceDirection==="DOWN" && bookImb>=0.25){
+  reversalWarning="BULLISH REVERSAL RISK";
+  reversalDetail="BTC is falling, but buy-side order-book pressure is strong.";
+ }
+}
+
+$("reversalWarning").textContent=reversalWarning;
+$("reversalDetail").textContent=reversalDetail;
+$("reversalWarning").className="value "+(reversalWarning==="NO WARNING"?"amber":"red");
   const bidPct=total?buy/total*100:50;
   $("price").textContent=money(ticker.price);
   $("updated").textContent="Updated "+new Date().toLocaleTimeString();
