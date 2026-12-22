@@ -1054,11 +1054,28 @@ function pmBE(v){
 
 async function refreshPMUS(){
  try{
-  const result=await getJSON(
-   PMUS+"/v1/search?query=BTC&limit=100"
+  const searchResults=await Promise.all(
+   ["BTC","bitcoin"].map(async query=>{
+    try{
+     return await getJSON(
+      PMUS+"/v1/search?query="+
+      encodeURIComponent(query)+"&limit=100"
+     );
+    }catch(e){
+     return {events:[]};
+    }
+   })
   );
 
-  const events=result.events||[];
+  const eventMap=new Map();
+  searchResults.forEach(result=>{
+   (result.events||[]).forEach(event=>{
+    const key=event.slug||event.ticker||event.id;
+    if(key)eventMap.set(key,event);
+   });
+  });
+
+  const events=[...eventMap.values()];
   const markets=events.flatMap(e=>
    (e.markets||[]).map(m=>({...m,event:e}))
   );
@@ -1067,8 +1084,9 @@ async function refreshPMUS(){
 
   const candidates=markets.map(m=>{
    const words=[
-    m.question,m.title,m.slug,m.description,
-    m.event?.title,m.event?.slug
+    m.question,m.title,m.slug,m.ticker,m.symbol,
+    m.seriesTicker,m.description,
+    m.event?.title,m.event?.slug,m.event?.ticker
    ].filter(Boolean).join(" ").toLowerCase();
 
    const terms=m.assetPriceTerms||{};
@@ -1080,15 +1098,27 @@ async function refreshPMUS(){
    );
    const duration=start&&end?(end-start)/1000:0;
 
+   const status=[
+    m.status,m.state,m.marketStatus,
+    m.event?.status
+   ].filter(Boolean).join(" ").toUpperCase();
+
+   const validBTC=
+    words.includes("btc")||
+    words.includes("bitcoin");
+
+   const valid15m=
+    /15\\s*m|15[- ]?min|15[- ]?minute/.test(words)||
+    (duration>=600&&duration<=1200);
+
+   const active=
+    m.active!==false&&
+    m.closed!==true&&
+    m.archived!==true&&
+    !/CLOSED|SETTLED|RESOLVED|ARCHIVED|EXPIRED/.test(status);
+
    return {
-    market:m,
-    start,end,
-    validBTC:words.includes("btc")||words.includes("bitcoin"),
-    valid15m:words.includes("15m")||
-     words.includes("15 min")||
-     (duration>=600&&duration<=1200),
-    active:m.active!==false&&
-     m.closed!==true&&m.archived!==true
+    market:m,start,end,validBTC,valid15m,active
    };
   }).filter(x=>
    x.validBTC&&x.valid15m&&x.active&&x.market.slug
