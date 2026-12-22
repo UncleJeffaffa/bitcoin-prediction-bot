@@ -1219,9 +1219,7 @@ async function refreshPMUS(){
   const call=$("marketCall").textContent;
   const bias=$("bias").textContent;
 
-  const direction=call==="UP"||call==="DOWN"?call:
-   bias==="BUYING BIAS"?"UP":
-   bias==="SELLING BIAS"?"DOWN":"NEUTRAL";
+const direction=call==="UP"||call==="DOWN"?call:"NEUTRAL";
 
   let headline=direction==="NEUTRAL"?
    "WAIT — NO DIRECTION":"WATCH "+direction;
