@@ -166,12 +166,26 @@ async function refresh(){
    getJSON("https://api.exchange.coinbase.com/products/BTC-USD/trades"),
    getJSON("https://api.exchange.coinbase.com/products/BTC-USD/ticker")
   ]);
-  const bids=book.bids||[], asks=book.asks||[];
-  const bidUsd=bids.slice(0,10).reduce((s,x)=>s+Number(x[0])*Number(x[1]),0);
-  const askUsd=asks.slice(0,10).reduce((s,x)=>s+Number(x[0])*Number(x[1]),0);
-  const bookImb=(bidUsd+askUsd)?(bidUsd-askUsd)/(bidUsd+askUsd):0;
-  const totalBookDepth=bidUsd+askUsd;
-  const bookLiquid=bidUsd>=10000&&askUsd>=10000&&totalBookDepth>=50000;
+  
+const bids=book.bids||[], asks=book.asks||[];
+
+const rawBidUsd=bids.slice(0,10).reduce((s,x)=>s+Number(x[0])*Number(x[1]),0);
+const rawAskUsd=asks.slice(0,10).reduce((s,x)=>s+Number(x[0])*Number(x[1]),0);
+
+const rawTotalDepth=rawBidUsd+rawAskUsd;
+const levelCap=rawTotalDepth*0.25;
+
+const bidUsd=bids.slice(0,10).reduce(
+ (s,x)=>s+Math.min(Number(x[0])*Number(x[1]),levelCap),0
+);
+const askUsd=asks.slice(0,10).reduce(
+ (s,x)=>s+Math.min(Number(x[0])*Number(x[1]),levelCap),0
+);
+
+const bookImb=(bidUsd+askUsd)?(bidUsd-askUsd)/(bidUsd+askUsd):0;
+const totalBookDepth=bidUsd+askUsd;
+const bookLiquid=bidUsd>=10000&&askUsd>=10000&&totalBookDepth>=50000;
+
   let buy=0,sell=0;
   for(const t of trades||[]){
    const usd=Number(t.price)*Number(t.size);
