@@ -969,4 +969,270 @@ $("clear").addEventListener("click",()=>{if(confirm("Delete all locally saved BT
 renderTracker();
 renderPredictionCenter();
 refresh();setInterval(refresh,5000);
+
+// POLYMARKET US BTC 15-MINUTE DECISION DESK
+const PMUS="https://gateway.polymarket.us";
+
+const pmStyle=document.createElement("style");
+pmStyle.textContent=`
+.pm-us-desk{grid-column:1/-1;background:#101d31;border:1px solid #557091;border-radius:14px;padding:16px;margin:12px 0}
+.pm-us-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.pm-us-box{background:#0b1627;border:1px solid #2b3c58;border-radius:9px;padding:11px;min-width:0}
+.pm-us-label{color:#9aabc5;font-size:12px}
+.pm-us-value{font-size:19px;font-weight:800;margin-top:5px;overflow-wrap:anywhere}
+@media(max-width:620px){.pm-us-grid{grid-template-columns:1fr 1fr}}
+`;
+document.head.appendChild(pmStyle);
+
+const pmPanel=`
+<section class="pm-us-desk">
+ <div class="prediction-heading">POLYMARKET US · BTC 15-MINUTE DECISION DESK</div>
+ <div class="prediction-call amber" id="pmCall">CONNECTING</div>
+ <div class="prediction-sub" id="pmReason">Loading US market data.</div>
+ <div class="pm-us-grid">
+  <div class="pm-us-box">
+   <div class="pm-us-label">Active contract</div>
+   <div class="pm-us-value" id="pmQuestion">Searching…</div>
+   <div class="status" id="pmWindow">—</div>
+  </div>
+  <div class="pm-us-box">
+   <div class="pm-us-label">Time remaining</div>
+   <div class="pm-us-value" id="pmTime">—</div>
+   <div class="status" id="pmState">—</div>
+  </div>
+  <div class="pm-us-box">
+   <div class="pm-us-label">UP / LONG quote</div>
+   <div class="pm-us-value" id="pmUp">—</div>
+   <div class="status" id="pmUpBE">Break-even before fees: —</div>
+  </div>
+  <div class="pm-us-box">
+   <div class="pm-us-label">DOWN / SHORT quote</div>
+   <div class="pm-us-value" id="pmDown">—</div>
+   <div class="status" id="pmDownBE">Break-even before fees: —</div>
+  </div>
+  <div class="pm-us-box">
+   <div class="pm-us-label">Best bid / best ask</div>
+   <div class="pm-us-value" id="pmBidAsk">—</div>
+   <div class="status" id="pmSpread">Spread: —</div>
+  </div>
+  <div class="pm-us-box">
+   <div class="pm-us-label">Official BTC price-to-beat</div>
+   <div class="pm-us-value" id="pmBeat">Not published</div>
+   <div class="status" id="pmBeatInfo">Waiting for official reference.</div>
+  </div>
+ </div>
+ <div class="notice" id="pmStatus">Waiting for Polymarket US.</div>
+ <div class="notice">
+  Coinbase order flow supplies directional context. Polymarket US supplies
+  contract quotes and the official reference when available. Break-even
+  excludes fees. Model strength is not a proven win probability.
+  This panel does not place orders.
+ </div>
+ <a href="https://polymarket.us" target="_blank" rel="noopener">Open Polymarket US</a>
+</section>`;
+
+$("predictionCenter").insertAdjacentHTML("afterend",pmPanel);
+
+function pmNum(v){
+ if(v===null||v===undefined||v==="")return null;
+ let n=Number(v);
+ if(!Number.isFinite(n))return null;
+ if(n>1&&n<=100)n=n/100;
+ return n;
+}
+
+function pmPrice(v){
+ const n=pmNum(v);
+ return n===null?"—":(n*100).toFixed(1)+"¢";
+}
+
+function pmBE(v){
+ const n=pmNum(v);
+ return n===null?"Break-even before fees: —":
+  "Break-even before fees: "+(n*100).toFixed(1)+"%";
+}
+
+async function refreshPMUS(){
+ try{
+  const result=await getJSON(
+   PMUS+"/v1/search?query=BTC&limit=100"
+  );
+
+  const events=result.events||[];
+  const markets=events.flatMap(e=>
+   (e.markets||[]).map(m=>({...m,event:e}))
+  );
+
+  const now=Date.now();
+
+  const candidates=markets.map(m=>{
+   const words=[
+    m.question,m.title,m.slug,m.description,
+    m.event?.title,m.event?.slug
+   ].filter(Boolean).join(" ").toLowerCase();
+
+   const terms=m.assetPriceTerms||{};
+   const start=Date.parse(
+    terms.windowStart||m.startDate||""
+   );
+   const end=Date.parse(
+    terms.windowEnd||m.endDate||""
+   );
+   const duration=start&&end?(end-start)/1000:0;
+
+   return {
+    market:m,
+    start,end,
+    validBTC:words.includes("btc")||words.includes("bitcoin"),
+    valid15m:words.includes("15m")||
+     words.includes("15 min")||
+     (duration>=600&&duration<=1200),
+    active:m.active!==false&&
+     m.closed!==true&&m.archived!==true
+   };
+  }).filter(x=>
+   x.validBTC&&x.valid15m&&x.active&&x.market.slug
+  );
+
+  if(!candidates.length){
+   $("pmCall").textContent="NO ACTIVE MARKET FOUND";
+   $("pmReason").textContent=
+    "No identifiable active BTC 15-minute contract was returned.";
+   $("pmQuestion").textContent="No matching contract";
+   $("pmStatus").textContent="US public search returned no matching market.";
+   return;
+  }
+
+  candidates.sort((a,b)=>{
+   const aNow=(!a.start||a.start<=now)&&(!a.end||a.end>now);
+   const bNow=(!b.start||b.start<=now)&&(!b.end||b.end>now);
+   if(aNow!==bNow)return aNow?-1:1;
+   return (a.end||Infinity)-(b.end||Infinity);
+  });
+
+  const selected=candidates[0].market;
+  let market=selected;
+
+  if(!market.assetPriceTerms){
+   try{
+    const full=await getJSON(
+     PMUS+"/v1/market/slug/"+encodeURIComponent(selected.slug)
+    );
+    market=full.market||full;
+   }catch(e){}
+  }
+
+  const slug=market.slug||selected.slug;
+
+  const book=await getJSON(
+   PMUS+"/v1/markets/"+encodeURIComponent(slug)+"/bbo"
+  );
+
+  const data=book.marketData||book;
+  const terms=market.assetPriceTerms||
+   selected.assetPriceTerms||{};
+
+  const up=pmNum(data.longQuote?.value);
+  const down=pmNum(data.shortQuote?.value);
+  const bid=pmNum(data.bestBid?.value);
+  const ask=pmNum(data.bestAsk?.value);
+
+  const start=Date.parse(terms.windowStart||market.startDate||"");
+  const end=Date.parse(terms.windowEnd||market.endDate||"");
+  const seconds=end?Math.max(0,Math.floor((end-now)/1000)):null;
+
+  const beat=terms.priceToBeat?.value??
+   terms.pendingPriceToBeat?.value;
+
+  $("pmQuestion").textContent=
+   market.question||market.title||"BTC 15-minute contract";
+
+  $("pmWindow").textContent=start&&end?
+   "Window: "+new Date(start).toLocaleTimeString()+
+   " – "+new Date(end).toLocaleTimeString():"Window timing unavailable";
+
+  $("pmTime").textContent=seconds===null?"Unavailable":
+   seconds===0?"Window ended":
+   Math.floor(seconds/60)+"m "+seconds%60+"s";
+
+  $("pmState").textContent="Market state: "+
+   (data.state||market.status||"Unknown");
+
+  $("pmUp").textContent=pmPrice(up);
+  $("pmDown").textContent=pmPrice(down);
+  $("pmUpBE").textContent=pmBE(up);
+  $("pmDownBE").textContent=pmBE(down);
+
+  $("pmBidAsk").textContent=bid===null||ask===null?
+   "Unavailable":pmPrice(bid)+" / "+pmPrice(ask);
+
+  $("pmSpread").textContent=bid===null||ask===null?
+   "Spread unavailable":
+   "Spread: "+((ask-bid)*100).toFixed(1)+"¢";
+
+  $("pmBeat").textContent=beat===undefined?
+   "Not published":
+   "$"+Number(beat).toLocaleString();
+
+  $("pmBeatInfo").textContent=beat===undefined?
+   "Waiting for Polymarket US reference.":
+   terms.priceToBeat?.value===undefined?
+   "Pending reference supplied by Polymarket US.":
+   "Official reference supplied by Polymarket US.";
+
+  const call=$("marketCall").textContent;
+  const bias=$("bias").textContent;
+
+  const direction=call==="UP"||call==="DOWN"?call:
+   bias==="BUYING BIAS"?"UP":
+   bias==="SELLING BIAS"?"DOWN":"NEUTRAL";
+
+  let headline=direction==="NEUTRAL"?
+   "WAIT — NO DIRECTION":"WATCH "+direction;
+
+  let reason=direction==="NEUTRAL"?
+   "No clear Coinbase directional bias.":
+   "Coinbase direction: "+direction+
+   ". Check the matching US contract quote and spread.";
+
+  let color=direction==="UP"?"green":
+   direction==="DOWN"?"red":"amber";
+
+  const quoteAvailable=direction==="UP"?up!==null:
+   direction==="DOWN"?down!==null:false;
+
+  if(!quoteAvailable){
+   headline="WAIT — QUOTE UNAVAILABLE";
+   reason="The matching US contract quote is missing.";
+   color="amber";
+  }
+
+  const state=String(data.state||market.status||"").toUpperCase();
+
+  if(state.includes("HALT")||
+     state.includes("SUSPEND")||
+     state.includes("CLOSED")){
+   headline="WAIT — MARKET NOT OPEN";
+   reason="Polymarket US market state: "+state;
+   color="amber";
+  }
+
+  $("pmCall").textContent=headline;
+  $("pmCall").className="prediction-call "+color;
+  $("pmReason").textContent=reason;
+  $("pmStatus").textContent=
+   "Polymarket US updated "+new Date().toLocaleTimeString()+
+   ". Coinbase is not substituted for the settlement reference.";
+
+ }catch(error){
+  $("pmCall").textContent="US FEED UNAVAILABLE";
+  $("pmCall").className="prediction-call amber";
+  $("pmReason").textContent="Could not retrieve Polymarket US market data.";
+  $("pmStatus").textContent=error.message;
+ }
+}
+
+refreshPMUS();
+setInterval(refreshPMUS,15000);
+
 </script></body></html>
