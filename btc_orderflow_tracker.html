@@ -1108,7 +1108,7 @@ async function refreshPMUS(){
     words.includes("bitcoin");
 
    const valid15m=
-    /15\\s*m|15[- ]?min|15[- ]?minute/.test(words)||
+    /15\s*m|15[- ]?min|15[- ]?minute/.test(words)||
     (duration>=600&&duration<=1200);
 
    const active=
