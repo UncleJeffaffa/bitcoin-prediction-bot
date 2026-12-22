@@ -64,6 +64,14 @@
  font-weight:800;
  margin-top:3px;
 }
+.early-warning-card{
+ grid-column:1/-1;
+ background:#142139;
+ border:1px solid #486080;
+ border-radius:14px;
+ padding:16px;
+ margin-bottom:4px;
+}
 
 .prediction-disclaimer{
  grid-column:1/-1;
@@ -163,9 +171,20 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
   WAIT calls are counted but excluded from directional accuracy.
  </div>
 
+</</section>
+
+<section class="early-warning-card">
+ <div class="prediction-heading">EARLY PRESSURE WARNING</div>
+ <div class="prediction-call" id="earlyWarning">COLLECTING</div>
+ <div class="prediction-sub" id="earlyWarningDetail">
+  Waiting for order-flow confirmation.
+ </div>
+ <div class="prediction-sub">
+  Early warning only — not a confirmed trade call.
+ </div>
 </section>
 
- <div class="metric"><div class="label">BTC spot price</div><div class="value" id="price">Loading…</div><div class="status" id="updated">Waiting for data</div></div>
+<div class="metric"><div class="label">BTC spot price</div><div class="value" id="price">Loading…</div><div class="status" id="updated">Waiting for data</div></div>
  <div class="metric"><div class="label">Order-book imbalance · top 10 levels</div><div class="value" id="imbalance">—</div><div class="status" id="depth">Bid / ask depth: —</div></div>
  <div class="metric"><div class="label">Recent taker trade flow</div><div class="value" id="flow">—</div><div class="status" id="tradevol">Last 100 trades</div></div>
  <div class="metric"><div class="label">Combined read</div><div class="value amber" id="read">WAITING</div><div class="status" id="reason">Waiting for both feeds</div></div>
