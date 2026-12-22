@@ -30,6 +30,11 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
  <div class="metric"><div class="label">Order-book imbalance · top 10 levels</div><div class="value" id="imbalance">—</div><div class="status" id="depth">Bid / ask depth: —</div></div>
  <div class="metric"><div class="label">Recent taker trade flow</div><div class="value" id="flow">—</div><div class="status" id="tradevol">Last 100 trades</div></div>
  <div class="metric"><div class="label">Combined read</div><div class="value amber" id="read">WAITING</div><div class="status" id="reason">Waiting for both feeds</div></div>
+ <div class="metric">
+ <div class="label">Entry status</div>
+ <div class="value amber" id="entryStatus">WAIT — NO ENTRY</div>
+ <div class="status" id="entryDetail">Waiting for market confirmation.</div>
+</div>
 <div class="metric">
  <div class="label">30-second price confirmation</div>
  <div class="value amber" id="priceConfirm">COLLECTING</div>
@@ -420,6 +425,66 @@ if(rawSignal==="MIXED / WAIT"){
 
 const confirmedSignal=candidateCount>=3?candidateSignal:"MIXED / WAIT";
 let signal=confirmedSignal;
+
+let entryStatus="WAIT — NO ENTRY";
+let entryDetail="Waiting for market confirmation.";
+let entryColor="amber";
+
+const directionalPressure=
+ agreement&&
+ Math.abs(bookImb)>=.08&&
+ Math.abs(flowImb)>=.08&&
+ rawStrength>=60;
+
+if(!bookLiquid){
+ entryDetail="Liquidity is too thin. Do not trust this entry signal.";
+}
+else if(!agreement){
+ entryDetail="Order book and taker flow disagree.";
+}
+else if(!directionalPressure){
+ entryDetail="Directional pressure is too weak for an entry setup.";
+}
+else if(bookImb>0){
+ if(priceDirection==="DOWN"){
+  entryStatus=reversalCount>=3
+   ?"BULLISH REVERSAL PRESSURE — WAIT"
+   :"EARLY BUYING PRESSURE";
+  entryDetail="Buying pressure opposes falling BTC. Waiting for price to turn.";
+ }else if(priceDirection==="NEUTRAL"||priceDirection==="COLLECTING"){
+  entryStatus="EARLY BUYING PRESSURE";
+  entryDetail="Buy indicators agree. Waiting for upward price confirmation.";
+ }else if(signal==="BUYING PRESSURE"){
+  entryStatus="BUY ENTRY SETUP";
+  entryDetail="Buying pressure, liquidity, price, and 3 readings confirmed.";
+  entryColor="green";
+ }else{
+  entryStatus="BUY ENTRY FORMING";
+  entryDetail="Waiting for "+(3-candidateCount)+" more confirming readings.";
+ }
+}else if(bookImb<0){
+ if(priceDirection==="UP"){
+  entryStatus=reversalCount>=3
+   ?"BEARISH REVERSAL PRESSURE — WAIT"
+   :"EARLY SELLING PRESSURE";
+  entryDetail="Selling pressure opposes rising BTC. Waiting for price to turn.";
+ }else if(priceDirection==="NEUTRAL"||priceDirection==="COLLECTING"){
+  entryStatus="EARLY SELLING PRESSURE";
+  entryDetail="Sell indicators agree. Waiting for downward price confirmation.";
+ }else if(signal==="SELLING PRESSURE"){
+  entryStatus="SELL ENTRY SETUP";
+  entryDetail="Selling pressure, liquidity, price, and 3 readings confirmed.";
+  entryColor="red";
+ }else{
+  entryStatus="SELL ENTRY FORMING";
+  entryDetail="Waiting for "+(3-candidateCount)+" more confirming readings.";
+ }
+}
+
+$("entryStatus").textContent=entryStatus;
+$("entryDetail").textContent=entryDetail;
+$("entryStatus").className="value "+entryColor;
+
 
 if(signal==="BUYING PRESSURE"){
  $("read").textContent="BUYING PRESSURE";
