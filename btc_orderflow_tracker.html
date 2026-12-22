@@ -1164,6 +1164,12 @@ async function refreshPMUS(){
 
   const up=pmNum(data.longQuote?.value);
   const down=pmNum(data.shortQuote?.value);
+  $("pmStatus").textContent="QUOTE DEBUG: "+JSON.stringify({
+ longQuote:data.longQuote,
+ shortQuote:data.shortQuote,
+ bestBid:data.bestBid,
+ bestAsk:data.bestAsk
+});
   const bid=pmNum(data.bestBid?.value);
   const ask=pmNum(data.bestAsk?.value);
 
