@@ -1198,14 +1198,17 @@ async function refreshPMUS(){
   let color=direction==="UP"?"green":
    direction==="DOWN"?"red":"amber";
 
-  const quoteAvailable=direction==="UP"?up!==null:
-   direction==="DOWN"?down!==null:false;
+  const quoteAvailable=up!==null&&down!==null;
 
-  if(!quoteAvailable){
-   headline="WAIT — QUOTE UNAVAILABLE";
-   reason="The matching US contract quote is missing.";
-   color="amber";
-  }
+if(!quoteAvailable){
+ headline="WAIT — QUOTE UNAVAILABLE";
+ reason="One or both Polymarket US contract quotes are missing.";
+ color="amber";
+}else if(direction==="NEUTRAL"){
+ headline="WAIT — NO DIRECTION";
+ reason="US contract quotes are available. Coinbase signals are conflicting or too weak to establish a direction.";
+ color="amber";
+}
 
   const state=String(data.state||market.status||"").toUpperCase();
 
