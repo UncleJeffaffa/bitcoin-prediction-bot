@@ -90,6 +90,8 @@ let candidateSignal="MIXED / WAIT";
 let candidateCount=0;
 let previousBias=null;
  let orderFlowHistory=[];
+ let reversalCandidate=null;
+let reversalCount=0;
 
 try{
   priceHistory=JSON.parse(localStorage.getItem("btcPriceHistory")||"[]");
@@ -235,27 +237,48 @@ try{
   $("priceConfirmDetail").textContent=prior
     ?`30s change ${priceChange>=0?"+":""}${(priceChange*100).toFixed(3)}%`
     :"Need 30 seconds of price history";
-  let reversalWarning="NO WARNING";
-let reversalDetail="Price and order-book pressure are not showing a clear conflict.";
+let reversalWarning="NO WARNING";
+let reversalDetail="Waiting for a confirmed price and order-flow conflict.";
 
-if(prior && !bookLiquid){
+let reversalSignal=null;
+
+if(prior && bookLiquid){
+ if(priceDirection==="UP" && bookImb<=-0.25 && flowImb<=-0.25){
+  reversalSignal="BEARISH REVERSAL RISK";
+ }
+ else if(priceDirection==="DOWN" && bookImb>=0.25 && flowImb>=0.25){
+  reversalSignal="BULLISH REVERSAL RISK";
+ }
+}
+
+if(reversalSignal){
+ if(reversalCandidate===reversalSignal){
+  reversalCount++;
+ }else{
+  reversalCandidate=reversalSignal;
+  reversalCount=1;
+ }
+}else{
+ reversalCandidate=null;
+ reversalCount=0;
+}
+
+if(!bookLiquid){
  reversalWarning="LOW LIQUIDITY";
  reversalDetail="Order-book depth is too thin to confirm reversal pressure.";
 }
-else if(prior && Math.abs(bookImb)>=0.25){
- if(priceDirection==="UP" && bookImb<=-0.25){
-  reversalWarning="BEARISH REVERSAL RISK";
-  reversalDetail="BTC is rising, but sell-side order-book pressure is strong.";
- }
- else if(priceDirection==="DOWN" && bookImb>=0.25){
-  reversalWarning="BULLISH REVERSAL RISK";
-  reversalDetail="BTC is falling, but buy-side order-book pressure is strong.";
- }
+else if(reversalCount>=3){
+ reversalWarning=reversalCandidate;
+ reversalDetail="Price, order book, and taker flow have confirmed the conflict for 3 consecutive readings.";
+}
+else if(reversalCount>0){
+ reversalWarning="REVERSAL FORMING "+reversalCount+"/3";
+ reversalDetail="Waiting for "+(3-reversalCount)+" more confirming readings.";
 }
 
 $("reversalWarning").textContent=reversalWarning;
 $("reversalDetail").textContent=reversalDetail;
-$("reversalWarning").className="value "+(reversalWarning==="NO WARNING"?"amber":"red");
+$("reversalWarning").className="value "+(reversalWarning==="NO WARNING"?"amber":reversalWarning==="LOW LIQUIDITY"?"amber":"red");
   const bidPct=total?buy/total*100:50;
   $("price").textContent=money(ticker.price);
   $("updated").textContent="Updated "+new Date().toLocaleTimeString();
