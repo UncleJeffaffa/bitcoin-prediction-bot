@@ -304,6 +304,124 @@ function exportTracking(){
 }
 const fmt=(n,d=2)=>Number(n).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
 const money=n=>"$"+fmt(n,2);
+ // LIVE CANDLE ANALYSIS
+let candleBias="COLLECTING";
+let candle1m=null;
+let candle5m=null;
+
+$("price").parentElement.insertAdjacentHTML("afterend",`
+ <section class="panel" id="candlePanel">
+  <h2>LIVE BTC CANDLE ANALYSIS</h2>
+  <div class="grid">
+   <div class="metric">
+    <div class="label">1-minute candle trend</div>
+    <div class="value amber" id="candle1m">COLLECTING</div>
+    <div class="status" id="candle1mDetail">Loading candles</div>
+   </div>
+   <div class="metric">
+    <div class="label">5-minute candle trend</div>
+    <div class="value amber" id="candle5m">COLLECTING</div>
+    <div class="status" id="candle5mDetail">Loading candles</div>
+   </div>
+   <div class="metric">
+    <div class="label">Combined candle direction</div>
+    <div class="value amber" id="candleDirection">COLLECTING</div>
+    <div class="status" id="candleDirectionDetail">Waiting for both timeframes</div>
+   </div>
+   <div class="metric">
+    <div class="label">Candle momentum</div>
+    <div class="value amber" id="candleRSI">—</div>
+    <div class="status">14-period RSI · 1-minute candles</div>
+   </div>
+  </div>
+ </section>
+`);
+
+function analyzeCandles(raw,interval){
+ const now=Math.floor(Date.now()/1000);
+
+ const candles=(raw||[])
+  .filter(c=>Array.isArray(c)&&c.length>=6)
+  .map(c=>({
+   time:Number(c[0]),
+   low:Number(c[1]),
+   high:Number(c[2]),
+   open:Number(c[3]),
+   close:Number(c[4]),
+   volume:Number(c[5])
+  }))
+  .filter(c=>
+   Number.isFinite(c.close)&&
+   c.close>0&&
+   c.time+interval<=now
+  )
+  .sort((a,b)=>a.time-b.time);
+
+ if(candles.length<25)return null;
+
+ function ema(values,period){
+  const k=2/(period+1);
+  let result=values.slice(0,period)
+   .reduce((a,b)=>a+b,0)/period;
+
+  for(let i=period;i<values.length;i++){
+   result=values[i]*k+result*(1-k);
+  }
+  return result;
+ }
+
+ const closes=candles.map(c=>c.close);
+ const fast=ema(closes,9);
+ const slow=ema(closes,21);
+ const last=candles[candles.length-1];
+ const previous=candles[candles.length-2];
+
+ let gains=0,losses=0;
+ for(let i=closes.length-14;i<closes.length;i++){
+  const change=closes[i]-closes[i-1];
+  if(change>0)gains+=change;
+  else losses-=change;
+ }
+
+ const avgGain=gains/14;
+ const avgLoss=losses/14;
+ const rsi=avgLoss===0?100:
+  100-(100/(1+avgGain/avgLoss));
+
+ const rising=last.close>previous.close;
+ const direction=
+  fast>slow&&last.close>fast&&rising?"UP":
+  fast<slow&&last.close<fast&&!rising?"DOWN":
+  "MIXED";
+
+ return {
+  direction,
+  fast,
+  slow,
+  close:last.close,
+  rsi,
+  candleTime:last.time
+ };
+}
+
+function displayCandle(id,detailId,data){
+ const el=$(id),detail=$(detailId);
+ if(!data){
+  el.textContent="COLLECTING";
+  detail.textContent="Not enough completed candles yet.";
+  return;
+ }
+
+ el.textContent=data.direction;
+ el.className="value "+
+  (data.direction==="UP"?"green":
+   data.direction==="DOWN"?"red":"amber");
+
+ detail.textContent=
+  "Close $"+fmt(data.close)+
+  " · EMA9 $"+fmt(data.fast)+
+  " · EMA21 $"+fmt(data.slow);
+}
 async function getJSON(url){
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),12000);
@@ -499,11 +617,13 @@ function renderPredictionCenter(data=loadPredictions()){
 async function refresh(){
  $("error").textContent="";
  try{
-  const [book,trades,ticker]=await Promise.all([
-   getJSON("https://api.exchange.coinbase.com/products/BTC-USD/book?level=2"),
-   getJSON("https://api.exchange.coinbase.com/products/BTC-USD/trades"),
-   getJSON("https://api.exchange.coinbase.com/products/BTC-USD/ticker")
-  ]);
+  const [book,trades,ticker,candles1m,candles5m]=await Promise.all([
+ getJSON("https://api.exchange.coinbase.com/products/BTC-USD/book?level=2"),
+ getJSON("https://api.exchange.coinbase.com/products/BTC-USD/trades"),
+ getJSON("https://api.exchange.coinbase.com/products/BTC-USD/ticker"),
+ getJSON("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60"),
+ getJSON("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=300")
+]);
   
 const bids=book.bids||[], asks=book.asks||[];
 
@@ -568,6 +688,33 @@ $("momentumDetail").textContent=momentumDetail;
 $("momentum").className="value "+(momentum.includes("BUYING")?"green":momentum.includes("SELLING")?"red":"amber");
 const now=Date.now();
 const currentPrice=Number(ticker.price);
+  candle1m=analyzeCandles(candles1m,60);
+candle5m=analyzeCandles(candles5m,300);
+
+displayCandle("candle1m","candle1mDetail",candle1m);
+displayCandle("candle5m","candle5mDetail",candle5m);
+
+const candleReady=!!(candle1m&&candle5m);
+
+candleBias=candleReady&&
+ candle1m.direction===candle5m.direction&&
+ candle1m.direction!=="MIXED"
+ ?candle1m.direction:"MIXED";
+
+$("candleDirection").textContent=
+ candleReady?candleBias:"COLLECTING";
+
+$("candleDirection").className="value "+
+ (candleBias==="UP"?"green":
+  candleBias==="DOWN"?"red":"amber");
+
+$("candleDirectionDetail").textContent=
+ !candleReady?"Waiting for completed candles":
+ candleBias==="MIXED"?"1m and 5m candles do not confirm the same direction":
+ "1m and 5m candle trends agree";
+
+$("candleRSI").textContent=
+ candle1m?candle1m.rsi.toFixed(1):"—";
 
 priceHistory=priceHistory.filter(x=>now-x.time<=60000);
 priceHistory.push({time:now,price:currentPrice});
