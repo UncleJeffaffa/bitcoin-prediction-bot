@@ -1058,6 +1058,22 @@ function pmBE(v){
  return n===null?"Break-even before fees: —":
   "Break-even before fees: "+(n*100).toFixed(1)+"%";
 }
+ let pmWindowEnd=0;
+
+function tickPMCountdown(){
+ const el=$("pmTime");
+ if(!el)return;
+
+ if(!pmWindowEnd){
+  el.textContent="Unavailable";
+  return;
+ }
+
+ const seconds=Math.max(0,Math.floor((pmWindowEnd-Date.now())/1000));
+
+ el.textContent=seconds===0?"Window ended":
+  Math.floor(seconds/60)+"m "+String(seconds%60).padStart(2,"0")+"s";
+}
 
 async function refreshPMUS(){
  try{
@@ -1217,6 +1233,8 @@ if(!candidates.length){
 
   const start=Date.parse(terms.windowStart||market.startDate||"");
   const end=Date.parse(terms.windowEnd||market.endDate||"");
+  pmWindowEnd=end||0;
+tickPMCountdown();
   const seconds=end?Math.max(0,Math.floor((end-now)/1000)):null;
 
   const beat=terms.priceToBeat?.value??
@@ -1352,5 +1370,4 @@ if(!quoteAvailable){
 
 refreshPMUS();
 setInterval(refreshPMUS,15000);
-
-</script></body></html>
+setInterval(tickPMCountdown,1000);
