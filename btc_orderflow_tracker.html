@@ -1144,14 +1144,36 @@ JSON.stringify({
  }))
 });
 
-  if(!candidates.length){
-   $("pmCall").textContent="NO ACTIVE MARKET FOUND";
+if(!candidates.length){
+   $("pmCall").textContent="MARKET DISCOVERY DEBUG";
    $("pmReason").textContent=
-    "No identifiable active BTC 15-minute contract was returned.";
+    "Checking Polymarket US search results.";
+
    $("pmQuestion").textContent="No matching contract";
-   $("pmStatus").textContent="US public search returned no matching market.";
+
+   $("pmStatus").textContent="SEARCH DIAGNOSTICS: "+
+   JSON.stringify({
+     eventCount:events.length,
+     marketCount:markets.length,
+     candidateCount:candidates.length,
+     eventSamples:events.slice(0,5).map(e=>({
+       title:e.title,
+       slug:e.slug,
+       marketCount:(e.markets||[]).length
+     })),
+     marketSamples:markets.slice(0,10).map(m=>({
+       title:m.question||m.title,
+       slug:m.slug,
+       status:m.status,
+       active:m.active,
+       closed:m.closed,
+       start:m.startDate,
+       end:m.endDate
+     }))
+   });
+
    return;
-  }
+}
 
   candidates.sort((a,b)=>{
    const aNow=(!a.start||a.start<=now)&&(!a.end||a.end>now);
