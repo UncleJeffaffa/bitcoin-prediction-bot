@@ -966,37 +966,38 @@ else if(
 $("earlyWarning").textContent=earlyWarning;
 $("earlyWarning").className="prediction-call "+earlyWarningColor;
 $("earlyWarningDetail").textContent=earlyWarningDetail;
-// PREDICTION COMMAND CENTER
+
+// MULTI-INPUT DIRECTIONAL SCORE
+// Directional lean is separate from permission to enter a bet.
 let marketCall="WAIT";
 let scalpCall="WAIT";
 let marketScore=0;
 let scalpScore=0;
+let directionScore=0;
 
-// 15-MINUTE MARKET DIRECTION
-if(signal==="BUYING PRESSURE"){
- marketCall="UP";
- marketScore=strength;
-}else if(signal==="SELLING PRESSURE"){
- marketCall="DOWN";
- marketScore=strength;
-}
+if(Math.abs(bookImb)>=.08) directionScore+=bookImb>0?1:-1;
+if(Math.abs(flowImb)>=.08) directionScore+=flowImb>0?2:-2;
+if(priceDirection==="UP") directionScore+=1;
+if(priceDirection==="DOWN") directionScore-=1;
+if(candle1m&&candle1m.direction==="UP") directionScore+=1;
+if(candle1m&&candle1m.direction==="DOWN") directionScore-=1;
+if(candle5m&&candle5m.direction==="UP") directionScore+=2;
+if(candle5m&&candle5m.direction==="DOWN") directionScore-=2;
 
-// STRICT SCALP CONFIRMATION
-const buyingMomentumConfirmed=
- momentum==="BUYING ACCELERATING"||
- momentum==="BUYING TAKING OVER";
+if(momentum==="BUYING ACCELERATING"||momentum==="BUYING TAKING OVER") directionScore+=1;
+if(momentum==="SELLING ACCELERATING"||momentum==="SELLING TAKING OVER") directionScore-=1;
 
-const sellingMomentumConfirmed=
- momentum==="SELLING ACCELERATING"||
- momentum==="SELLING TAKING OVER";
+marketScore=Math.round(Math.min(100,Math.abs(directionScore)/10*100));
 
-if(bookLiquid&&agreement&&strength>=60){
- if(buyingMomentumConfirmed&&priceDirection==="UP"){
-  scalpCall="LONG";
-  scalpScore=strength;
- }else if(sellingMomentumConfirmed&&priceDirection==="DOWN"){
-  scalpCall="SHORT";
-  scalpScore=strength;
+if(directionScore>=2) marketCall="UP";
+else if(directionScore<=-2) marketCall="DOWN";
+
+// Scalp requires short-term candle and price agreement.
+if(Math.abs(directionScore)>=3&&prior){
+ const lean=directionScore>0?"UP":"DOWN";
+ if(priceDirection===lean&&candle1m&&candle1m.direction===lean){
+  scalpCall=lean==="UP"?"LONG":"SHORT";
+  scalpScore=marketScore;
  }
 }
 
@@ -1006,9 +1007,14 @@ $("marketCall").className="prediction-call "+
  (marketCall==="UP"?"green":
   marketCall==="DOWN"?"red":"amber");
 
+
 $("marketConfidence").textContent=marketCall==="WAIT"
- ?"No confirmed 15-minute direction"
- :"Model score: "+marketScore+"%";
+ ?"No directional advantage detected"
+ :!bookLiquid
+ ?"WATCH ONLY — "+marketCall+" lean; order-book liquidity is too thin"
+ :marketScore<40
+ ?"WATCH ONLY — weak "+marketCall+" directional alignment"
+ :"Directional lean: "+marketCall+" · Alignment score: "+marketScore+"/100 · Not a proven win probability";
 
 // DISPLAY SCALP CALL
 $("scalpCall").textContent=scalpCall;
@@ -1017,8 +1023,11 @@ $("scalpCall").className="prediction-call "+
   scalpCall==="SHORT"?"red":"amber");
 
 $("scalpConfidence").textContent=scalpCall==="WAIT"
- ?"No confirmed scalp setup"
- :"Model score: "+scalpScore+"%";
+ ?"No confirmed short-term candle and price agreement"
+ :!bookLiquid
+ ?"WATCH ONLY — "+scalpCall+"; liquidity is too thin"
+ :"Short-term directional alignment: "+scalpScore+"/100";
+
 
 // SAVE AND GRADE CALLS
 recordPredictionCalls(
