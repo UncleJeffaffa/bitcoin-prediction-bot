@@ -226,9 +226,9 @@
       "recorded_at": "2026-12-22T23:47:49.255266+00:00",
       "prediction": "DOWN",
       "score": -2.75,
-      "outcome": null,
-      "correct": null,
-      "evaluated_at": null
+      "outcome": "UP",
+      "correct": false,
+      "evaluated_at": "2026-12-23T03:44:44.276972+00:00"
     }
   ]
 }
