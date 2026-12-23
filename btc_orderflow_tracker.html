@@ -1021,6 +1021,13 @@ const pmPanel=`
    <div class="status" id="pmBeatInfo">Waiting for official reference.</div>
   </div>
  </div>
+ <div class="pm-us-box" style="margin-top:10px">
+ <div class="pm-us-label">PRICE-TO-BEAT ADVANTAGE</div>
+ <div class="pm-us-value" id="pmAdvantage">Calculating…</div>
+ <div class="status" id="pmAdvantageDetail">
+  Waiting for live BTC price and official reference.
+ </div>
+</div>
  <div class="notice" id="pmStatus">Waiting for Polymarket US.</div>
  <div class="notice">
   Coinbase order flow supplies directional context. Polymarket US supplies
@@ -1192,6 +1199,45 @@ JSON.stringify({
 
   const beat=terms.priceToBeat?.value??
    terms.pendingPriceToBeat?.value;
+  const beatNumber=Number(beat);
+const spot=Number(
+ $("price").textContent.replace(/[^0-9.-]/g,"")
+);
+
+if(
+ beat!==undefined&&
+ Number.isFinite(beatNumber)&&
+ Number.isFinite(spot)&&
+ spot>0
+){
+ const difference=beatNumber-spot;
+ const distance=Math.abs(difference);
+ const percent=distance/spot*100;
+
+ $("pmAdvantage").textContent=
+  difference>0?
+  "$"+distance.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+
+  " BELOW PRICE-TO-BEAT":
+  difference<0?
+  "$"+distance.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+
+  " ABOVE PRICE-TO-BEAT":
+  "AT PRICE-TO-BEAT";
+
+ $("pmAdvantageDetail").textContent=
+  difference>0?
+  "BTC must rise "+percent.toFixed(3)+
+  "% to cross above the reference. Time remaining: "+
+  (seconds===null?"unavailable":Math.floor(seconds/60)+"m "+seconds%60+"s"):
+  difference<0?
+  "BTC must fall "+percent.toFixed(3)+
+  "% to cross below the reference. Time remaining: "+
+  (seconds===null?"unavailable":Math.floor(seconds/60)+"m "+seconds%60+"s"):
+  "BTC is exactly at the reference. Final direction is not established.";
+}else{
+ $("pmAdvantage").textContent="REFERENCE UNAVAILABLE";
+ $("pmAdvantageDetail").textContent=
+  "Waiting for valid BTC spot and official price-to-beat data.";
+}
 
   $("pmQuestion").textContent=
    market.question||market.title||"BTC 15-minute contract";
