@@ -118,7 +118,10 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
   <div class="prediction-sub" id="marketConfidence">
    Waiting for confirmation
   </div>
-
+<div class="prediction-sub" id="scoreBreakdown"
+ style="margin-top:10px;white-space:pre-line;text-align:left">
+ Directional score breakdown loading...
+</div>
   <div class="call-counts">
    UP: <strong id="marketUpCount">0</strong>
    &nbsp; DOWN: <strong id="marketDownCount">0</strong>
@@ -988,9 +991,25 @@ if(momentum==="BUYING ACCELERATING"||momentum==="BUYING TAKING OVER") directionS
 if(momentum==="SELLING ACCELERATING"||momentum==="SELLING TAKING OVER") directionScore-=1;
 
 marketScore=Math.round(Math.min(100,Math.abs(directionScore)/10*100));
+  
 
 if(directionScore>=2) marketCall="UP";
 else if(directionScore<=-2) marketCall="DOWN";
+  const scoreLines=[
+ "Order book: "+(Math.abs(bookImb)>=.08?(bookImb>0?"+1 UP":"-1 DOWN"):"0 NEUTRAL"),
+ "Taker flow: "+(Math.abs(flowImb)>=.08?(flowImb>0?"+2 UP":"-2 DOWN"):"0 NEUTRAL"),
+ "30-second price: "+(priceDirection==="UP"?"+1 UP":priceDirection==="DOWN"?"-1 DOWN":"0 NEUTRAL"),
+ "1-minute candle: "+(candle1m?.direction==="UP"?"+1 UP":candle1m?.direction==="DOWN"?"-1 DOWN":"0 MIXED"),
+ "5-minute candle: "+(candle5m?.direction==="UP"?"+2 UP":candle5m?.direction==="DOWN"?"-2 DOWN":"0 MIXED"),
+ "Order-flow momentum: "+(
+  momentum==="BUYING ACCELERATING"||momentum==="BUYING TAKING OVER"?"+1 UP":
+  momentum==="SELLING ACCELERATING"||momentum==="SELLING TAKING OVER"?"-1 DOWN":"0 NEUTRAL"
+ ),
+ "TOTAL: "+(directionScore>0?"+":"")+directionScore+" · "+marketCall,
+ "Alignment score: "+marketScore+"/100 (not win probability)"
+];
+
+$("scoreBreakdown").textContent=scoreLines.join("\n");
 
 // Scalp requires short-term candle and price agreement.
 if(Math.abs(directionScore)>=3&&prior){
