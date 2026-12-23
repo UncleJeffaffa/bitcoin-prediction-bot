@@ -243,6 +243,13 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
 <div class="status" id="error"></div>
 </main>
 <script>
+ window.addEventListener("error",function(e){
+ const box=document.getElementById("error");
+ if(box){
+  box.textContent="JAVASCRIPT ERROR: "+e.message+
+  " · Line: "+e.lineno;
+ }
+});
 const $=id=>document.getElementById(id);
 const TRACK_KEY="btcOrderFlowSnapshotsV1";
 const TRACK_INTERVAL=60000;
