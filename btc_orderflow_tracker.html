@@ -1301,7 +1301,7 @@ function tickPMCountdown(){
 async function refreshPMUS(){
  try{
   const searchResults=await Promise.all(
-   ["BTC","bitcoin"].map(async query=>{
+["BTC","bitcoin","BTC Up or Down","Bitcoin Up or Down","BTC 15m"].map(async query=>{
     try{
      return await getJSON(
       PMUS+"/v1/search?query="+
