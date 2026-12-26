@@ -189,6 +189,13 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
 
 <div class="metric"><div class="label">BTC spot price</div><div class="value" id="price">Loading…</div><div class="status" id="updated">Waiting for data</div></div>
  <div class="metric"><div class="label">Order-book imbalance · top 10 levels</div><div class="value" id="imbalance">—</div><div class="status" id="depth">Bid / ask depth: —</div></div>
+ <div class="metric">
+ <div class="label">Order-book quality check</div>
+ <div class="value amber" id="bookQuality">COLLECTING</div>
+ <div class="status" id="bookQualityDetail">
+  Waiting for depth, large-order persistence, and taker-flow confirmation.
+ </div>
+</div>
  <div class="metric"><div class="label">Recent taker trade flow</div><div class="value" id="flow">—</div><div class="status" id="tradevol">Last 100 trades</div></div>
  <div class="metric"><div class="label">Combined read</div><div class="value amber" id="read">WAITING</div><div class="status" id="reason">Waiting for both feeds</div></div>
  <div class="metric">
@@ -265,6 +272,10 @@ let previousBias=null;
  let orderFlowHistory=[];
  let reversalCandidate=null;
 let reversalCount=0;
+ let largeOrderWatch={
+ bid:{price:null,usd:0,count:0},
+ ask:{price:null,usd:0,count:0}
+};
 
 try{
   priceHistory=JSON.parse(localStorage.getItem("btcPriceHistory")||"[]");
@@ -661,6 +672,93 @@ const bookLiquid=bidUsd>=10000&&askUsd>=10000&&totalBookDepth>=50000;
    if(t.side==="sell") buy+=usd; else if(t.side==="buy") sell+=usd;
   }
 const total=buy+sell, flowImb=total?(buy-sell)/total:0;
+  // ORDER-BOOK QUALITY: DEPTH, LARGE ORDERS, PERSISTENCE, TAKER CONFIRMATION
+const largestBid=bids.slice(0,10).reduce((best,x)=>{
+ const usd=Number(x[0])*Number(x[1]);
+ return usd>best.usd?{price:Number(x[0]),usd}:best;
+},{price:null,usd:0});
+
+const largestAsk=asks.slice(0,10).reduce((best,x)=>{
+ const usd=Number(x[0])*Number(x[1]);
+ return usd>best.usd?{price:Number(x[0]),usd}:best;
+},{price:null,usd:0});
+
+function trackLargeOrder(side,order){
+ const old=largeOrderWatch[side];
+ const same=old.price!==null&&order.price!==null&&
+  Math.abs(order.price-old.price)/old.price<=0.0005;
+
+ largeOrderWatch[side]={
+  price:order.price,
+  usd:order.usd,
+  count:order.usd>0?(same?old.count+1:1):0
+ };
+}
+
+trackLargeOrder("bid",largestBid);
+trackLargeOrder("ask",largestAsk);
+
+const rawDepth=rawBidUsd+rawAskUsd;
+const bidConcentration=rawBidUsd?largestBid.usd/rawBidUsd:0;
+const askConcentration=rawAskUsd?largestAsk.usd/rawAskUsd:0;
+
+const rawBookImb=rawDepth?
+ (rawBidUsd-rawAskUsd)/rawDepth:0;
+
+const bookDirection=Math.abs(rawBookImb)>=0.08?
+ (rawBookImb>0?"BUY":"SELL"):"NEUTRAL";
+
+const takerDirection=Math.abs(flowImb)>=0.08?
+ (flowImb>0?"BUY":"SELL"):"NEUTRAL";
+
+let qualityTitle="BOOK / FLOW CONFLICT";
+let qualityDetails=[];
+
+qualityDetails.push(
+ "Raw depth: bids $"+rawBidUsd.toFixed(0)+
+ " · asks $"+rawAskUsd.toFixed(0)+
+ " · total $"+rawDepth.toFixed(0)
+);
+
+qualityDetails.push(
+ "Largest bid: $"+largestBid.usd.toFixed(0)+
+ " ("+(bidConcentration*100).toFixed(0)+"% of bid depth)"+
+ " · persistence "+largeOrderWatch.bid.count+" refreshes"
+);
+
+qualityDetails.push(
+ "Largest ask: $"+largestAsk.usd.toFixed(0)+
+ " ("+(askConcentration*100).toFixed(0)+"% of ask depth)"+
+ " · persistence "+largeOrderWatch.ask.count+" refreshes"
+);
+
+qualityDetails.push(
+ "Book: "+bookDirection+" · Taker flow: "+takerDirection
+);
+
+if(rawDepth<50000||rawBidUsd<10000||rawAskUsd<10000){
+ qualityTitle="THIN DEPTH";
+}else if(Math.max(bidConcentration,askConcentration)>=0.50){
+ qualityTitle="LARGE ORDER DOMINATES";
+}else if(bookDirection==="NEUTRAL"||takerDirection==="NEUTRAL"){
+ qualityTitle="NO CLEAR CONFIRMATION";
+}else if(bookDirection!==takerDirection){
+ qualityTitle="BOOK / FLOW CONFLICT";
+}else{
+ qualityTitle="BOOK / FLOW CONFIRMED";
+}
+
+if(
+ largeOrderWatch.bid.count>=3||
+ largeOrderWatch.ask.count>=3
+){
+ qualityDetails.push("A largest order has persisted across at least 3 refreshes.");
+}else{
+ qualityDetails.push("Large-order persistence is not yet established.");
+}
+
+$("bookQuality").textContent=qualityTitle;
+$("bookQualityDetail").textContent=qualityDetails.join(" · ");
 const flowNow=Date.now();
 orderFlowHistory=orderFlowHistory.filter(x=>flowNow-x.time<=60000);
 orderFlowHistory.push({time:flowNow,bookImb,flowImb});
