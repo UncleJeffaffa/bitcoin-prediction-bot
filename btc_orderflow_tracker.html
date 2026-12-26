@@ -1026,6 +1026,30 @@ $("marketCall").textContent=marketCall;
 $("marketCall").className="prediction-call "+
  (marketCall==="UP"?"green":
   marketCall==="DOWN"?"red":"amber");
+  // KEEP POLYMARKET HEADLINE SYNCHRONIZED WITH LIVE COINBASE SIGNAL
+const pmHeadline=$("pmCall");
+if(pmHeadline){
+ const currentPM=pmHeadline.textContent;
+ const canSync=
+  currentPM.startsWith("WATCH ")||
+  currentPM==="WAIT — NO DIRECTION";
+
+ if(canSync){
+  if(marketCall==="WAIT"){
+   pmHeadline.textContent="WAIT — NO DIRECTION";
+   pmHeadline.className="prediction-call amber";
+   $("pmReason").textContent=
+    "Main 15-minute Coinbase signal is WAIT. No directional advantage currently detected.";
+  }else{
+   pmHeadline.textContent="WATCH "+marketCall;
+   pmHeadline.className="prediction-call "+
+    (marketCall==="UP"?"green":"red");
+   $("pmReason").textContent=
+    "Main 15-minute Coinbase signal: "+marketCall+
+    ". Check the live Polymarket US quote and spread before considering any entry.";
+  }
+ }
+}
 
 
 $("marketConfidence").textContent=marketCall==="WAIT"
