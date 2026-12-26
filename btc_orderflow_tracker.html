@@ -1281,7 +1281,10 @@ function tickPMCountdown(){
  const seconds=Math.max(0,Math.floor((pmWindowEnd-Date.now())/1000));
 
  el.textContent=seconds===0?"Window ended":
-  Math.floor(seconds/60)+"m "+String(seconds%60).padStart(2,"0")+"s";
+ Math.floor(pmSeconds/60)+"m "+String(pmSeconds%60).padStart(2,"0")+"s"
+
+pmSeconds=seconds;
+updatePMAdvantage();
 }
  function updatePMAdvantage(){
  const spot=Number(
