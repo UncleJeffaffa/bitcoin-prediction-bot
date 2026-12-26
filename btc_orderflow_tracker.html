@@ -1280,8 +1280,8 @@ function tickPMCountdown(){
 
  const seconds=Math.max(0,Math.floor((pmWindowEnd-Date.now())/1000));
 
- el.textContent=seconds===0?"Window ended":
- Math.floor(pmSeconds/60)+"m "+String(pmSeconds%60).padStart(2,"0")+"s"
+el.textContent=seconds===0?"Window ended":
+ Math.floor(seconds/60)+"m "+String(seconds%60).padStart(2,"0")+"s";
 
 pmSeconds=seconds;
 updatePMAdvantage();
@@ -1317,11 +1317,11 @@ updatePMAdvantage();
   difference>0?
   "BTC must rise "+percent.toFixed(3)+
   "% to cross above the reference. Time remaining: "+
-  (pmSeconds===null?"unavailable":Math.floor(pmSeconds/60)+"m "+pmSeconds%60+"s"):
+(pmSeconds===null?"unavailable":Math.floor(pmSeconds/60)+"m "+String(pmSeconds%60).padStart(2,"0")+"s"):
   difference<0?
   "BTC must fall "+percent.toFixed(3)+
   "% to cross below the reference. Time remaining: "+
-  (pmSeconds===null?"unavailable":Math.floor(pmSeconds/60)+"m "+pmSeconds%60+"s"):
+(pmSeconds===null?"unavailable":Math.floor(pmSeconds/60)+"m "+String(pmSeconds%60).padStart(2,"0")+"s"):
   "BTC is exactly at the reference.";
 }
 
