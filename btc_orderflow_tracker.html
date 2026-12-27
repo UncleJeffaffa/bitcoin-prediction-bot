@@ -1204,10 +1204,22 @@ evaluatePredictionCalls(currentPrice);
 let entryStatus="WAIT — NO ENTRY";
 let entryDetail="Waiting for market confirmation.";
 let entryColor="amber";
+  const entryDirection=bookImb>0?"UP":"DOWN";
+
+const priceCandleConfirmed=
+ priceDirection===entryDirection&&
+ candle1m&&
+ candle1m.direction===entryDirection&&
+ (
+  !candle5m||
+  candle5m.direction==="MIXED"||
+  candle5m.direction===entryDirection
+ );
 
 const directionalPressure=
  qualityConfirmed&&
  agreement&&
+ priceCandleConfirmed&&
  Math.abs(bookImb)>=.08&&
  Math.abs(flowImb)>=.08&&
  rawStrength>=60;
@@ -1220,6 +1232,9 @@ if(!bookLiquid){
 }
 else if(!agreement){
  entryDetail="Order book and taker flow disagree.";
+}
+else if(!priceCandleConfirmed){
+ entryDetail="FALSE BREAKOUT RISK — 30-second price and candle confirmation do not agree with order-book direction.";
 }
 else if(!directionalPressure){
  entryDetail="Directional pressure is too weak for an entry setup.";
