@@ -685,13 +685,26 @@ const largestAsk=asks.slice(0,10).reduce((best,x)=>{
 
 function trackLargeOrder(side,order){
  const old=largeOrderWatch[side];
- const same=old.price!==null&&order.price!==null&&
-  Math.abs(order.price-old.price)/old.price<=0.0005;
+
+ const priceMatches=
+  old.price!==null&&
+  order.price!==null&&
+  Math.abs(order.price-old.price)/old.price<=0.0001;
+
+ const sizeRatio=
+  old.usd>0?order.usd/old.usd:0;
+
+ const sizeStable=
+  sizeRatio>=0.5&&sizeRatio<=2;
+
+ const persistent=
+  priceMatches&&sizeStable&&order.usd>0;
 
  largeOrderWatch[side]={
-  price:order.price,
+  price:order.usd>0?order.price:null,
   usd:order.usd,
-  count:order.usd>0?(same?old.count+1:1):0
+  count:order.usd>0?
+   (persistent?old.count+1:1):0
  };
 }
 
@@ -758,6 +771,12 @@ if(
 }
 
 $("bookQuality").textContent=qualityTitle;
+  const qualityConfirmed=
+ qualityTitle==="BOOK / FLOW CONFIRMED"&&
+ (
+  (bookDirection==="BUY"&&largeOrderWatch.bid.count>=3)||
+  (bookDirection==="SELL"&&largeOrderWatch.ask.count>=3)
+ );
 $("bookQualityDetail").textContent=qualityDetails.join(" · ");
 const flowNow=Date.now();
 orderFlowHistory=orderFlowHistory.filter(x=>flowNow-x.time<=60000);
@@ -1111,7 +1130,7 @@ else if(directionScore<=-2) marketCall="DOWN";
 $("scoreBreakdown").textContent=scoreLines.join("\n");
 
 // Scalp requires short-term candle and price agreement.
-if(Math.abs(directionScore)>=3&&prior){
+if(Math.abs(directionScore)>=3&&prior&&qualityConfirmed){
  const lean=directionScore>0?"UP":"DOWN";
  if(priceDirection===lean&&candle1m&&candle1m.direction===lean){
   scalpCall=lean==="UP"?"LONG":"SHORT";
@@ -1187,6 +1206,7 @@ let entryDetail="Waiting for market confirmation.";
 let entryColor="amber";
 
 const directionalPressure=
+ qualityConfirmed&&
  agreement&&
  Math.abs(bookImb)>=.08&&
  Math.abs(flowImb)>=.08&&
@@ -1194,6 +1214,9 @@ const directionalPressure=
 
 if(!bookLiquid){
  entryDetail="Liquidity is too thin. Do not trust this entry signal.";
+}
+ else if(!qualityConfirmed){
+ entryDetail="Order-book quality is not confirmed. Waiting for reliable depth, matching flow, and persistent price levels.";
 }
 else if(!agreement){
  entryDetail="Order book and taker flow disagree.";
