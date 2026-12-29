@@ -663,7 +663,17 @@ const askUsd=asks.slice(0,10).reduce(
 
 const bookImb=(bidUsd+askUsd)?(bidUsd-askUsd)/(bidUsd+askUsd):0;
 const totalBookDepth=bidUsd+askUsd;
-const bookLiquid=bidUsd>=10000&&askUsd>=10000&&totalBookDepth>=50000;
+
+const bookSideRatio=
+ Math.max(bidUsd,askUsd)/Math.max(1,Math.min(bidUsd,askUsd));
+
+const oneSidedBook=bookSideRatio>4;
+
+const bookLiquid=
+ bidUsd>=10000&&
+ askUsd>=10000&&
+ totalBookDepth>=50000&&
+ !oneSidedBook;
 
   let buy=0,sell=0;
   for(const t of trades||[]){
@@ -749,8 +759,15 @@ qualityDetails.push(
  "Book: "+bookDirection+" · Taker flow: "+takerDirection
 );
 
-if(rawDepth<50000||rawBidUsd<10000||rawAskUsd<10000){
+if(oneSidedBook){
+ qualityTitle="ONE-SIDED BOOK";
+ qualityDetails.push(
+  "Unbalanced depth: "+bookSideRatio.toFixed(1)+
+  ":1. One side has more than 4x the liquidity of the other."
+ );
+}else if(rawDepth<50000||rawBidUsd<10000||rawAskUsd<10000){
  qualityTitle="THIN DEPTH";
+}
 }else if(Math.max(bidConcentration,askConcentration)>=0.50){
  qualityTitle="LARGE ORDER DOMINATES";
 }else if(bookDirection==="NEUTRAL"||takerDirection==="NEUTRAL"){
