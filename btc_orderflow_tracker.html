@@ -203,6 +203,11 @@ a{color:#9bc4ff}.wide{grid-column:1/-1}
  <div class="value amber" id="entryStatus">WAIT — NO ENTRY</div>
  <div class="status" id="entryDetail">Waiting for market confirmation.</div>
 </div>
+ <div class="metric">
+  <div class="label">ENTRY QUALITY</div>
+  <div class="value amber" id="entryQualityScore">0 / 100</div>
+  <div class="status" id="entryQualityDetail">Calculating entry requirements...</div>
+</div>
 <div class="metric">
  <div class="label">30-second price confirmation</div>
  <div class="value amber" id="priceConfirm">COLLECTING</div>
@@ -1241,6 +1246,32 @@ const directionalPressure=
  Math.abs(bookImb)>=.08&&
  Math.abs(flowImb)>=.08&&
  rawStrength>=60;
+  const entryQualityChecks=[
+ {name:"Liquidity",pass:bookLiquid,points:25},
+ {name:"Persistent order book",pass:
+  (bookImb>0&&largeOrderWatch.bid.count>=3)||
+  (bookImb<0&&largeOrderWatch.ask.count>=3),points:20},
+ {name:"Book and flow agreement",pass:agreement,points:15},
+ {name:"Price and candle confirmation",pass:priceCandleConfirmed,points:20},
+ {name:"Directional strength",pass:
+  Math.abs(bookImb)>=.08&&
+  Math.abs(flowImb)>=.08&&
+  rawStrength>=60,points:20}
+];
+
+const entryQualityScore=entryQualityChecks
+ .reduce((sum,item)=>sum+(item.pass?item.points:0),0);
+
+const entryQualityMissing=entryQualityChecks
+ .filter(item=>!item.pass)
+ .map(item=>item.name);
+
+$("entryQualityScore").textContent=entryQualityScore+" / 100";
+
+$("entryQualityDetail").textContent=
+ entryQualityMissing.length
+ ? "Still needed: "+entryQualityMissing.join(", ")
+ : "All five entry-quality requirements confirmed.";
 
 if(!bookLiquid){
  entryDetail="Liquidity is too thin. Do not trust this entry signal.";
