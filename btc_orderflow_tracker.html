@@ -1112,7 +1112,9 @@ let marketScore=0;
 let scalpScore=0;
 let directionScore=0;
 
-if(Math.abs(bookImb)>=.08) directionScore+=bookImb>0?1:-1;
+if(bookLiquid&&Math.abs(bookImb)>=.08){
+ directionScore+=bookImb>0?1:-1;
+}
 if(Math.abs(flowImb)>=.08) directionScore+=flowImb>0?2:-2;
 if(priceDirection==="UP") directionScore+=1;
 if(priceDirection==="DOWN") directionScore-=1;
