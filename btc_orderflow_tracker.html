@@ -1132,7 +1132,7 @@ marketScore=Math.round(Math.min(100,Math.abs(directionScore)/10*100));
 if(directionScore>=2) marketCall="UP";
 else if(directionScore<=-2) marketCall="DOWN";
   const scoreLines=[
- "Order book: "+(Math.abs(bookImb)>=.08?(bookImb>0?"+1 UP":"-1 DOWN"):"0 NEUTRAL"),
+"Order book: "+(!bookLiquid?"EXCLUDED — LOW LIQUIDITY":Math.abs(bookImb)>=.08?(bookImb>0?"+1 UP":"-1 DOWN"):"0 NEUTRAL"),
  "Taker flow: "+(Math.abs(flowImb)>=.08?(flowImb>0?"+2 UP":"-2 DOWN"):"0 NEUTRAL"),
  "30-second price: "+(priceDirection==="UP"?"+1 UP":priceDirection==="DOWN"?"-1 DOWN":"0 NEUTRAL"),
  "1-minute candle: "+(candle1m?.direction==="UP"?"+1 UP":candle1m?.direction==="DOWN"?"-1 DOWN":"0 MIXED"),
