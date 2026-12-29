@@ -1054,55 +1054,108 @@ if(rawSignal==="MIXED / WAIT"){
 
 const confirmedSignal=candidateCount>=3?candidateSignal:"MIXED / WAIT";
 let signal=confirmedSignal;
-// EARLY PRESSURE WARNING
+// EARLY PRESSURE WARNING — DEVELOPING SIGNALS
 let earlyWarning="NO EARLY WARNING";
-let earlyWarningDetail="No reliable early directional pressure detected.";
+let earlyWarningDetail="Waiting for multiple independent signals.";
 let earlyWarningColor="amber";
 
-if(!bookLiquid){
- earlyWarning="LOW LIQUIDITY";
- earlyWarningDetail="Order-book depth is too thin to trust an early warning.";
+let earlyBuyScore=0;
+let earlySellScore=0;
+
+// Taker flow: maximum 35 points
+if(flowImb>=.08){
+ earlyBuyScore+=Math.min(35,Math.round(flowImb/.30*35));
+}
+if(flowImb<=-.08){
+ earlySellScore+=Math.min(35,Math.round(Math.abs(flowImb)/.30*35));
+}
+
+// 30-second price: 20 points
+if(priceDirection==="UP") earlyBuyScore+=20;
+if(priceDirection==="DOWN") earlySellScore+=20;
+
+// 1-minute candle: 15 points
+if(candle1m&&candle1m.direction==="UP") earlyBuyScore+=15;
+if(candle1m&&candle1m.direction==="DOWN") earlySellScore+=15;
+
+// 5-minute candle: 15 points
+if(candle5m&&candle5m.direction==="UP") earlyBuyScore+=15;
+if(candle5m&&candle5m.direction==="DOWN") earlySellScore+=15;
+
+// Order book: 15 points, ONLY when liquidity is sufficient
+if(bookLiquid&&bookImb>=.08) earlyBuyScore+=15;
+if(bookLiquid&&bookImb<=-.08) earlySellScore+=15;
+
+const earlyBuySources=[
+ flowImb>=.08,
+ priceDirection==="UP",
+ !!(candle1m&&candle1m.direction==="UP"),
+ !!(candle5m&&candle5m.direction==="UP"),
+ bookLiquid&&bookImb>=.08
+].filter(Boolean).length;
+
+const earlySellSources=[
+ flowImb<=-.08,
+ priceDirection==="DOWN",
+ !!(candle1m&&candle1m.direction==="DOWN"),
+ !!(candle5m&&candle5m.direction==="DOWN"),
+ bookLiquid&&bookImb<=-.08
+].filter(Boolean).length;
+
+// Require at least two independent signals.
+// This is an early warning, NOT entry permission.
+if(
+ earlyBuyScore>=35&&
+ earlyBuySources>=2&&
+ earlyBuyScore>=earlySellScore+10
+){
+ earlyWarning="BUYING PRESSURE FORMING";
+ earlyWarningColor="green";
+ earlyWarningDetail=
+  "Early score "+earlyBuyScore+"/100 · "+
+  earlyBuySources+" signals aligned. "+
+  (bookLiquid?
+   "Monitor for full entry confirmation.":
+   "LOW LIQUIDITY — entry remains blocked.");
+}
+else if(
+ earlySellScore>=35&&
+ earlySellSources>=2&&
+ earlySellScore>=earlyBuyScore+10
+){
+ earlyWarning="SELLING PRESSURE FORMING";
+ earlyWarningColor="red";
+ earlyWarningDetail=
+  "Early score "+earlySellScore+"/100 · "+
+  earlySellSources+" signals aligned. "+
+  (bookLiquid?
+   "Monitor for full entry confirmation.":
+   "LOW LIQUIDITY — entry remains blocked.");
 }
 else if(signal==="BUYING PRESSURE"){
  earlyWarning="BUYING CONFIRMED";
- earlyWarningDetail="Buying pressure has passed the existing confirmation filter. See the 15-minute call.";
  earlyWarningColor="green";
+ earlyWarningDetail=
+  "Full directional confirmation passed. Check entry status separately.";
 }
 else if(signal==="SELLING PRESSURE"){
  earlyWarning="SELLING CONFIRMED";
- earlyWarningDetail="Selling pressure has passed the existing confirmation filter. See the 15-minute call.";
  earlyWarningColor="red";
+ earlyWarningDetail=
+  "Full directional confirmation passed. Check entry status separately.";
 }
-else if(
- agreement &&
- bookImb>0 &&
- flowImb>0 &&
- priceDirection==="UP" &&
- (momentum==="BUYING ACCELERATING"||
-  momentum==="BUYING TAKING OVER")
-){
- earlyWarning="BUYING BUILDING";
- earlyWarningDetail="Buy-side order flow and price are strengthening together, before the 15-minute call is confirmed.";
- earlyWarningColor="green";
+else if(!bookLiquid){
+ earlyWarning="LOW LIQUIDITY — MONITORING";
+ earlyWarningDetail=
+  "Early pressure scores: BUY "+earlyBuyScore+
+  "/100 · SELL "+earlySellScore+
+  "/100. Order book excluded; entry remains blocked.";
 }
-else if(
- agreement &&
- bookImb<0 &&
- flowImb<0 &&
- priceDirection==="DOWN" &&
- (momentum==="SELLING ACCELERATING"||
-  momentum==="SELLING TAKING OVER")
-){
- earlyWarning="SELLING BUILDING";
- earlyWarningDetail="Sell-side order flow and price are strengthening together, before the 15-minute call is confirmed.";
- earlyWarningColor="red";
-}
-else if(
- momentum==="BUYING FADING"||
- momentum==="SELLING FADING"
-){
- earlyWarning="PRESSURE FADING";
- earlyWarningDetail="Recent directional momentum is weakening.";
+else{
+ earlyWarning="NO EARLY WARNING";
+ earlyWarningDetail=
+  "BUY "+earlyBuyScore+"/100 · SELL "+
+  earlySellScore+"/100. Waiting for multiple aligned signals.";
 }
 
 $("earlyWarning").textContent=earlyWarning;
