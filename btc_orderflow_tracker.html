@@ -767,7 +767,6 @@ if(oneSidedBook){
  );
 }else if(rawDepth<50000||rawBidUsd<10000||rawAskUsd<10000){
  qualityTitle="THIN DEPTH";
-}
 }else if(Math.max(bidConcentration,askConcentration)>=0.50){
  qualityTitle="LARGE ORDER DOMINATES";
 }else if(bookDirection==="NEUTRAL"||takerDirection==="NEUTRAL"){
