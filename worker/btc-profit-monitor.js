@@ -10,52 +10,87 @@ export default {
       });
     }
 
-    if (url.pathname === "/api/markets") {
+        if (url.pathname === "/api/markets") {
       try {
-        const queries = ["BTC", "Bitcoin", "BTC Up or Down"];
-        const found = new Map();
+        const queries = ["BTC", "bitcoin", "BTC Up or Down", "Bitcoin Up or Down", "BTC 15m"];
+        const results = await Promise.all(queries.map(async q => {
+          try {
+            const r = await fetch(
+              API + "/v1/search?query=" + encodeURIComponent(q) + "&limit=100"
+            );
+            if (!r.ok) return { events: [] };
+            return await r.json();
+          } catch {
+            return { events: [] };
+          }
+        }));
 
-        for (const q of queries) {
-          const r = await fetch(
-            API + "/v1/search?query=" + encodeURIComponent(q) + "&limit=100"
-          );
-          if (!r.ok) continue;
-          const data = await r.json();
-          const events = data.events || data.data?.events || [];
-
-          for (const event of events) {
-            for (const market of (event.markets || [])) {
-              const title = [
-                event.title, event.question, market.title,
-                market.question, market.slug
-              ].filter(Boolean).join(" ");
-
-              const text = title.toLowerCase();
-              const isBTC = text.includes("btc") || text.includes("bitcoin");
-              const is15m = /15\s*m|15[- ]?min|15[- ]?minute/.test(text);
-              const active = market.active !== false &&
-                market.closed !== true &&
-                market.archived !== true;
-
-              if (isBTC && is15m && active && market.slug) {
-                found.set(market.slug, {
-                  slug: market.slug,
-                  title: market.title || market.question ||
-                    event.title || market.slug,
-                  event: event.title || "",
-                  state: market.state || market.status || "OPEN"
-                });
-              }
-            }
+        const eventMap = new Map();
+        for (const result of results) {
+          for (const event of (result.events || result.data?.events || [])) {
+            const key = event.slug || event.ticker || event.id;
+            if (key) eventMap.set(key, event);
           }
         }
 
-        return Response.json([...found.values()]);
+        const events = [...eventMap.values()];
+        const markets = events.flatMap(event =>
+          (event.markets || []).map(market => ({ ...market, event }))
+        );
+
+        const now = Date.now();
+        const candidates = markets.map(market => {
+          const words = [
+            market.question, market.title, market.slug, market.ticker,
+            market.symbol, market.seriesTicker, market.description,
+            market.event?.title, market.event?.slug, market.event?.ticker
+          ].filter(Boolean).join(" ").toLowerCase();
+
+          const terms = market.assetPriceTerms || {};
+          const start = Date.parse(terms.windowStart || market.startDate || "");
+          const end = Date.parse(terms.windowEnd || market.endDate || "");
+          const duration = Number.isFinite(start) && Number.isFinite(end) && start && end
+            ? (end - start) / 1000 : 0;
+
+          const status = [
+            market.status, market.state, market.marketStatus,
+            market.event?.status
+          ].filter(Boolean).join(" ").toUpperCase();
+
+          const validBTC = words.includes("btc") || words.includes("bitcoin");
+          const valid15m =
+            /15\s*m|15[- ]?min|15[- ]?minute/.test(words) ||
+            (duration >= 600 && duration <= 1200);
+          const active =
+            market.active !== false &&
+            market.closed !== true &&
+            market.archived !== true &&
+            !/CLOSED|SETTLED|RESOLVED|ARCHIVED|EXPIRED/.test(status);
+
+          return { market, start, end, validBTC, valid15m, active };
+        }).filter(item =>
+          item.validBTC && item.valid15m && item.active && item.market.slug
+        );
+
+        candidates.sort((a, b) => {
+          const aNow = (!a.start || a.start <= now) && (!a.end || a.end > now);
+          const bNow = (!b.start || b.start <= now) && (!b.end || b.end > now);
+          if (aNow !== bNow) return aNow ? -1 : 1;
+          return (a.end || Infinity) - (b.end || Infinity);
+        });
+
+        return Response.json(candidates.map(({ market }) => ({
+          slug: market.slug,
+          title: market.question || market.title || market.slug,
+          event: market.event?.title || "",
+          state: market.state || market.status || market.marketStatus || "OPEN",
+          start: market.assetPriceTerms?.windowStart || market.startDate || null,
+          end: market.assetPriceTerms?.windowEnd || market.endDate || null
+        })));
       } catch (e) {
         return Response.json({ error: e.message }, { status: 500 });
       }
     }
-
     if (url.pathname === "/api/status") {
       const position = await env.BTC_ALERTS.get("position", "json");
       return Response.json(position || { active: false });
