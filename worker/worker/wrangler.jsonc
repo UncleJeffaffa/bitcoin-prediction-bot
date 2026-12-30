@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "btc-profit-alerts",
+  "main": "btc-profit-monitor.js",
+  "compatibility_date": "2026-12-30",
+  "workers_dev": true,
+  "kv_namespaces": [
+    {
+      "binding": "BTC_ALERTS",
+      "id": "e8fffd1330624b128e051455badde03c"
+    }
+  ],
+  "triggers": {
+    "crons": ["* * * * *"]
+  }
+}
