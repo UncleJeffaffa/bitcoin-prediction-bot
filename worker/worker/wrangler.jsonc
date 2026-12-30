@@ -4,6 +4,7 @@
   "main": "btc-profit-monitor.js",
   "compatibility_date": "2026-12-30",
   "workers_dev": true,
+  "keep_vars": true,
   "kv_namespaces": [
     {
       "binding": "BTC_ALERTS",
