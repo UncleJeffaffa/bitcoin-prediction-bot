@@ -506,6 +506,16 @@
       "recorded_at": "2026-12-31T04:38:26.732475+00:00",
       "prediction": "DOWN",
       "score": -3.25,
+      "outcome": "UP",
+      "correct": false,
+      "evaluated_at": "2026-12-31T12:44:38.725077+00:00"
+    },
+    {
+      "slug": "btc-updown-15m-1798720200",
+      "market_start": 1798720200,
+      "recorded_at": "2026-12-31T12:44:38.763709+00:00",
+      "prediction": "UP",
+      "score": 3.25,
       "outcome": null,
       "correct": null,
       "evaluated_at": null
